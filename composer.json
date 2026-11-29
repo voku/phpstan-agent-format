@@ -1,6 +1,13 @@
 {
   "name": "voku/phpstan-agent-format",
   "description": "PHPStan custom error formatter optimized for coding-agent repair loops.",
+  "keywords": [
+    "php",
+    "phpstan",
+    "coding-agent",
+    "deterministic",
+    "agent-loop"
+  ],
   "type": "library",
   "license": "MIT",
   "require": {
