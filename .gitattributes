@@ -8,3 +8,7 @@
 /.github export-ignore
 /.gitignore export-ignore
 /phpunit.xml.dist export-ignore
+/.release export-ignore
+/composer.lock export-ignore
+/phpstan.neon.dist export-ignore
+/renovate.json export-ignore

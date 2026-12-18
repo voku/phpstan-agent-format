@@ -7,6 +7,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-18
+
+### Fixed
+
+- The Composer dist archive no longer ships `.release/`, `composer.lock`, `phpstan.neon.dist` and `renovate.json`.
+
 ## [0.4.0] - 2026-11-19
 
 ### Fixed
