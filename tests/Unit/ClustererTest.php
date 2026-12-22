@@ -70,6 +70,89 @@ final class ClustererTest
         );
         $digitGenericClusters = $clusterer->cluster([$digitGenericMismatch]);
         TestCase::assertSame('generic-template-drift', $digitGenericClusters[0]->kind, 'Generic drift detection should allow digits in type identifiers.');
+
+        self::assertDistinctMessagesAreNeverSuppressed();
+        self::assertSameProblemInSeveralFilesIsOneCluster();
+        self::assertConsequencesJoinTheirCause();
+        self::assertIdsSurviveMovedLines();
+        self::assertBlockingClustersComeFirst();
+        self::assertSystematicIssuesAreOneCluster();
+    }
+
+    private static function assertDistinctMessagesAreNeverSuppressed(): void
+    {
+        $issues = [];
+        for ($i = 0; $i < 30; ++$i) {
+            $issues[] = self::issue('p' . $i, 10 + $i, sprintf('Property Foo::$p%d has no type specified.', $i), 'missingType.property');
+        }
+
+        [$cluster] = self::clusterer()->cluster($issues);
+
+        TestCase::assertSame(0, $cluster->suppressedDuplicateCount, 'Different messages are not duplicates of each other.');
+        TestCase::assertSame([1, 20, 9], [count($cluster->representativeIssues), count($cluster->additionalIssues), $cluster->additionalIssuesOmitted], 'Messages without context should be listed, and counted beyond the limit.');
+        TestCase::assertSame(30, $cluster->issueCount(), 'Every issue should be accounted for.');
+        TestCase::assertSame(30, count($cluster->affectedFiles), 'Every location should stay in affectedFiles.');
+    }
+
+    private static function assertSameProblemInSeveralFilesIsOneCluster(): void
+    {
+        $message = 'Parameter #1 $user of method Foo::send() expects User, User|null given.';
+        $clusters = self::clusterer()->cluster([
+            self::issue('a', 5, $message, 'argument.type', null, '/tmp/a.php', 'User|null'),
+            self::issue('b', 9, $message, 'argument.type', null, '/tmp/b.php', 'User|null'),
+        ]);
+
+        TestCase::assertSame(1, count($clusters), 'One message about one symbol should be one cluster, also across files.');
+        TestCase::assertSame(['/tmp/a.php:5', '/tmp/b.php:9'], $clusters[0]->affectedFiles, 'All call sites should be listed.');
+        TestCase::assertSame(['/tmp/a.php' => 1, '/tmp/b.php' => 1], $clusters[0]->issuesPerFile, 'Issues should be counted per file.');
+    }
+
+    private static function assertConsequencesJoinTheirCause(): void
+    {
+        $clusters = self::clusterer()->cluster([
+            self::issue('a', 5, 'Binary operation "+" between mixed and 1 results in an error.', 'binaryOp.invalid', null, '/tmp/a.php', 'mixed'),
+            self::issue('b', 5, 'Call to an undefined method Foo::bar().', 'method.notFound'),
+            self::issue('c', 50, 'Cannot cast mixed to int.', 'cast.int', null, '/tmp/a.php', 'mixed'),
+        ]);
+
+        TestCase::assertSame(2, count($clusters), 'A mixed error on the line of an undefined method is a consequence, other lines are not.');
+        TestCase::assertSame(['undefined-member-from-inferred-type', 'method.notFound', 2], [$clusters[0]->kind, $clusters[0]->ruleIdentifier, $clusters[0]->issueCount()], 'The cause should name the cluster.');
+        TestCase::assertSame('untyped-mixed-value', $clusters[1]->kind, 'Unrelated mixed errors should keep their own cluster.');
+    }
+
+    private static function assertIdsSurviveMovedLines(): void
+    {
+        $before = self::clusterer()->cluster([self::issue('a', 12), self::issue('b', 13)]);
+        $after = self::clusterer()->cluster([self::issue('a', 112), self::issue('b', 113)]);
+
+        TestCase::assertSame($before[0]->clusterId, $after[0]->clusterId, 'Cluster ids should not change because other code moved the lines.');
+    }
+
+    private static function assertBlockingClustersComeFirst(): void
+    {
+        $clusters = self::clusterer()->cluster([
+            self::issue('a', 1),
+            self::issue('b', 2),
+            self::issue('c', 90, "Syntax error, unexpected ';' on line 90", 'phpstan.parse', null, '/tmp/z.php'),
+        ]);
+
+        TestCase::assertSame('syntax-error', $clusters[0]->kind, 'A file that cannot be parsed hides other findings, so it comes first.');
+    }
+
+    private static function assertSystematicIssuesAreOneCluster(): void
+    {
+        $issues = [];
+        for ($i = 0; $i < 6; ++$i) {
+            $issues[] = self::issue('r' . $i, 10 * $i + 1, sprintf('Method Foo::m%d() should return int but returns string.', $i), 'return.type', null, '/tmp/a.php', 'string' . $i);
+        }
+
+        TestCase::assertSame(1, count(self::clusterer()->cluster($issues)), 'The same rule all over one file should be one cluster.');
+        TestCase::assertSame(4, count(self::clusterer()->cluster(array_slice($issues, 0, 4))), 'A few separate problems should stay separate.');
+    }
+
+    private static function clusterer(): IssueClusterer
+    {
+        return new IssueClusterer(AgentFormatConfig::fromParameters(['maxIssuesPerCluster' => 1]));
     }
 
     private static function issue(
@@ -78,14 +161,16 @@ final class ClustererTest
         string $message = 'Call to an undefined method Foo::bar()',
         ?string $ruleIdentifier = 'method.undefined',
         ?string $typeOrigin = 'method.undefined',
+        string $file = '/tmp/a.php',
+        string $inferredType = 'Foo',
     ): AgentIssue
     {
         return new AgentIssue(
             id: $id,
             message: $message,
             ruleIdentifier: $ruleIdentifier,
-            location: new FileLocation('/tmp/a.php', $line),
-            symbolContext: new SymbolContext('Foo', 'Foo::bar', null, null, null, null, 'Foo', $typeOrigin),
+            location: new FileLocation($file, $line),
+            symbolContext: new SymbolContext('Foo', 'Foo::bar', null, null, null, null, $inferredType, $typeOrigin),
             snippet: new CodeSnippet($line, $line, ['foo();']),
             contextTrace: new ContextTrace([]),
             fixHint: new FixHint('wrong inferred type', 'add guard or fix upstream type'),

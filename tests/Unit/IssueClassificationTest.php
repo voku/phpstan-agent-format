@@ -1,0 +1,96 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Voku\PhpstanAgentFormat\Tests\Unit;
+
+use Voku\PhpstanAgentFormat\Formatter\AgentErrorFormatter;
+use Voku\PhpstanAgentFormat\Tests\Support\TestCase;
+
+/**
+ * Real PHPStan messages. A wrong category gives an agent wrong repair advice, which is worse than none.
+ */
+final class IssueClassificationTest
+{
+    private const CASES = [
+        // identifier, message, kind, inferred type
+        ['argument.type', 'Parameter #1 $string of function strlen expects string, string|null given.', 'nullable-propagation', 'string|null'],
+        ['argument.type', 'Parameter #1 $user of method App\Mailer::send() expects App\User, App\User|null given.', 'nullable-propagation', 'App\User|null'],
+        ['method.nonObject', 'Cannot call method getName() on App\User|null.', 'nullable-propagation', 'App\User|null'],
+        ['return.type', 'Method App\Repo::find() should return App\User but returns App\User|null.', 'nullable-propagation', 'App\User|null'],
+        ['return.type', 'Method App\Repo::count() should return int<1, max> but returns mixed.', 'untyped-mixed-value', 'mixed'],
+        ['argument.type', 'Parameter #1 $value of function trim expects string, mixed given.', 'untyped-mixed-value', 'mixed'],
+        ['method.nonObject', 'Cannot call method getName() on mixed.', 'untyped-mixed-value', 'mixed'],
+        ['offsetAccess.nonOffsetAccessible', "Cannot access offset 'price' on mixed.", 'untyped-mixed-value', 'mixed'],
+        ['binaryOp.invalid', 'Binary operation "*" between mixed and int results in an error.', 'untyped-mixed-value', 'mixed'],
+        ['cast.string', 'Cannot cast mixed to string.', 'untyped-mixed-value', 'mixed'],
+        ['return.type', 'Method App\Config::all() should return array<string, mixed> but returns array<int, mixed>.', 'generic-template-drift', 'array<int, mixed>'],
+        ['return.type', 'Method App\Config::shape() should return array{foo: int} but returns array{foo: string}.', 'array-shape-drift', 'array{foo: string}'],
+        ['nullCoalesce.variable', 'Variable $value on left side of ?? always exists and is not nullable.', 'redundant-condition', null],
+        ['function.alreadyNarrowedType', 'Call to function is_string() with string will always evaluate to true.', 'redundant-condition', null],
+        ['identical.alwaysFalse', 'Strict comparison using === between int and null will always evaluate to false.', 'redundant-condition', null],
+        ['method.notFound', 'Call to an undefined method App\User::nullable().', 'undefined-member-from-inferred-type', null],
+        ['offsetAccess.notFound', "Offset 'foo' does not exist on array{bar: int}.", 'invalid-offset-access', 'array{bar: int}'],
+        ['class.notFound', 'Call to method send() on an unknown class App\Maler.', 'unknown-class', null],
+        ['missingType.iterableValue', 'Method App\Repo::all() return type has no value type specified in iterable type array.', 'missing-type-declaration', null],
+        ['phpstan.parse', "Syntax error, unexpected ';' on line 3", 'syntax-error', null],
+        // The method name says "null", the types do not.
+        ['return.type', 'Method App\Assert::allNullOrString() should return int but returns string.', 'same-rule-same-symbol', 'string'],
+        ['argument.type', "Parameter #1 \$mode of function fopen expects string, 'a|null'|int given.", 'same-rule-same-symbol', "'a|null'|int"],
+    ];
+
+    public static function run(): void
+    {
+        self::assertKinds();
+        self::assertSymbols();
+    }
+
+    private static function assertKinds(): void
+    {
+        foreach (self::CASES as [$identifier, $message, $kind, $inferredType]) {
+            $cluster = self::cluster($identifier, $message);
+            TestCase::assertSame($kind, $cluster['kind'], 'Wrong category for: ' . $message);
+            TestCase::assertSame($inferredType, $cluster['representativeIssues'][0]['symbolContext']['inferredType'], 'Wrong inferred type for: ' . $message);
+        }
+    }
+
+    private static function assertSymbols(): void
+    {
+        $cases = [
+            // identifier, message, class, method, property, function
+            ['class.notFound', 'Property App\Cache::$client has unknown class Predis\Client as its type.', 'Predis\Client', null, 'client', null],
+            ['class.notFound', 'Parameter $client of method App\Cache::connect() has invalid type Predis\Client.', 'Predis\Client', 'App\Cache::connect', null, null],
+            ['interface.notFound', 'Class App\Cache implements unknown interface App\CacheInterfce.', 'App\CacheInterfce', null, null, null],
+            ['missingType.parameter', 'Anonymous function should have a type.', null, null, null, null],
+            ['new.static', 'Unsafe usage of new static().', null, null, null, null],
+        ];
+
+        foreach ($cases as [$identifier, $message, $class, $method, $property, $function]) {
+            $context = self::cluster($identifier, $message)['representativeIssues'][0]['symbolContext'];
+            TestCase::assertSame(
+                [$class, $method, $property, $function],
+                [$context['className'], $context['methodName'], $context['propertyName'], $context['functionName']],
+                'Wrong symbols for: ' . $message,
+            );
+        }
+    }
+
+    /**
+     * @return array{kind: string, representativeIssues: non-empty-list<array{symbolContext: array{className: ?string, methodName: ?string, propertyName: ?string, functionName: ?string, inferredType: ?string}}>}
+     */
+    private static function cluster(string $identifier, string $message): array
+    {
+        $json = (new AgentErrorFormatter(['agentFormat' => ['outputMode' => 'json']]))->formatPhpstanJsonExport([
+            'totals' => ['errors' => 0, 'file_errors' => 1],
+            'files' => ['/project/src/Example.php' => ['errors' => 1, 'messages' => [
+                ['message' => $message, 'line' => 3, 'ignorable' => true, 'identifier' => $identifier],
+            ]]],
+            'errors' => [],
+        ]);
+
+        /** @var array{clusters: non-empty-list<array{kind: string, representativeIssues: non-empty-list<array{symbolContext: array{className: ?string, methodName: ?string, propertyName: ?string, functionName: ?string, inferredType: ?string}}>}>} $decoded */
+        $decoded = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+
+        return $decoded['clusters'][0];
+    }
+}

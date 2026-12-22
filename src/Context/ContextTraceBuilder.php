@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Voku\PhpstanAgentFormat\Context;
 
+use Voku\PhpstanAgentFormat\Classification\IssueKind;
 use Voku\PhpstanAgentFormat\Dto\ContextTrace;
 use Voku\PhpstanAgentFormat\Dto\FileLocation;
 use Voku\PhpstanAgentFormat\Dto\SymbolContext;
@@ -18,10 +19,10 @@ final class ContextTraceBuilder
         FileLocation $location,
         SymbolContext $symbolContext,
         ?string $ruleIdentifier,
-        string $message,
+        string $kind,
         ?FileLocation $nodeLocation = null,
         ?string $nodeType = null,
-        ?FileLocation $traitLocation = null,
+        ?string $traitUserFile = null,
         ?string $tip = null,
     ): ContextTrace
     {
@@ -67,17 +68,17 @@ final class ContextTraceBuilder
             ));
         }
 
-        if ($traitLocation !== null) {
+        if ($traitUserFile !== null) {
             $this->appendHop($hops, new TraceHop(
-                kind: 'trait-declaration',
-                location: $traitLocation,
-                summary: 'Related declaration comes from an imported trait.',
-                symbol: $this->bestSymbol($symbolContext),
+                kind: 'trait-user',
+                location: new FileLocation($traitUserFile, 1),
+                summary: 'The trait was analysed in the context of the class in this file.',
+                symbol: $symbolContext->className,
                 ruleIdentifier: $ruleIdentifier,
             ));
         }
 
-        if (str_contains(strtolower($message), 'null')) {
+        if ($kind === IssueKind::NULLABLE) {
             $this->appendHop($hops, new TraceHop(
                 kind: 'nullable-propagation',
                 location: $location,

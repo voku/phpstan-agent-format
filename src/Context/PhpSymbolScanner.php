@@ -20,7 +20,7 @@ final class PhpSymbolScanner
     private const MAX_CACHE = 50;
 
     /**
-     * @var array<string, ParserContainer>
+     * @var array<string, list<array{file:string,line:int,endLine:int|null,symbol:string,kind:string,attributes:list<string>}>>
      */
     private array $cache = [];
 
@@ -30,10 +30,11 @@ final class PhpSymbolScanner
     public function findNearestDeclaration(string $file, int $line): ?array
     {
         $declarations = $this->declarations($file);
+        $file = realpath($file);
         $nearest = null;
 
         foreach ($declarations as $declaration) {
-            if ($declaration['line'] > $line) {
+            if ($declaration['file'] !== $file || $declaration['line'] > $line || ($declaration['endLine'] !== null && $declaration['endLine'] < $line)) {
                 continue;
             }
             if ($nearest === null || $declaration['line'] > $nearest['line']) {
@@ -45,9 +46,12 @@ final class PhpSymbolScanner
     }
 
     /**
+     * The declaration of the symbol itself, or null when it is unknown in this file. The `file` of the result differs
+     * from the given one when a class gets the member from a trait or parent.
+     *
      * @return array{file:string,line:int,endLine:int|null,symbol:string,kind:string,attributes:list<string>}|null
      */
-    public function findRelatedDeclaration(string $file, int $line, SymbolContext $symbolContext): ?array
+    public function findSymbolDeclaration(string $file, int $line, SymbolContext $symbolContext): ?array
     {
         $declarations = $this->declarations($file);
         $candidates = $this->candidateSymbols($symbolContext);
@@ -73,43 +77,46 @@ final class PhpSymbolScanner
             }
         }
 
-        return $this->findNearestDeclaration($file, $line);
+        return null;
     }
 
     private function parserContainer(string $file): ParserContainer
     {
-        if (!is_file($file)) {
-            throw new RuntimeException(sprintf('Could not scan PHP symbols because file does not exist: %s', $file));
-        }
-
-        $realPath = realpath($file);
-        if ($realPath === false) {
-            $realPath = $file;
-        }
-        if (isset($this->cache[$realPath])) {
-            $container = $this->cache[$realPath];
-            unset($this->cache[$realPath]);
-
-            return $this->cache[$realPath] = $container;
-        }
-
         try {
-            $container = PhpCodeParser::getPhpFiles($realPath);
+            return PhpCodeParser::getPhpFiles($file);
         } catch (Throwable $throwable) {
             throw new RuntimeException(sprintf('Could not scan PHP symbols in file: %s', $file), 0, $throwable);
         }
-
-        if (count($this->cache) >= self::MAX_CACHE) {
-            array_shift($this->cache);
-        }
-
-        return $this->cache[$realPath] = $container;
     }
 
     /**
      * @return list<array{file:string,line:int,endLine:int|null,symbol:string,kind:string,attributes:list<string>}>
      */
     private function declarations(string $file): array
+    {
+        $realPath = is_file($file) ? realpath($file) : false;
+        if ($realPath === false) {
+            throw new RuntimeException(sprintf('Could not scan PHP symbols because file does not exist: %s', $file));
+        }
+
+        if (isset($this->cache[$realPath])) {
+            $declarations = $this->cache[$realPath];
+            unset($this->cache[$realPath]);
+
+            return $this->cache[$realPath] = $declarations;
+        }
+
+        if (count($this->cache) >= self::MAX_CACHE) {
+            array_shift($this->cache);
+        }
+
+        return $this->cache[$realPath] = $this->scan($realPath);
+    }
+
+    /**
+     * @return list<array{file:string,line:int,endLine:int|null,symbol:string,kind:string,attributes:list<string>}>
+     */
+    private function scan(string $file): array
     {
         $container = $this->parserContainer($file);
         $declarations = [];
@@ -138,10 +145,16 @@ final class PhpSymbolScanner
             return [$a['line'], $a['kind'], $a['symbol']] <=> [$b['line'], $b['kind'], $b['symbol']];
         });
 
-        return array_values(array_filter(
-            $declarations,
-            static fn (array $declaration): bool => $declaration['line'] > 0,
-        ));
+        // Members of a class can come from a trait or parent in another file, and built-in ones have no file at all.
+        $located = [];
+        foreach ($declarations as $declaration) {
+            $declaringFile = $declaration['file'] !== '' ? realpath($declaration['file']) : $file;
+            if ($declaration['line'] > 0 && $declaringFile !== false) {
+                $located[] = ['file' => $declaringFile] + $declaration;
+            }
+        }
+
+        return $located;
     }
 
     /**
@@ -295,14 +308,16 @@ final class PhpSymbolScanner
             $symbol = $context->className !== null && !str_contains($method, '::')
                 ? $context->className . '::' . $method
                 : $method;
-            $candidates[] = ['kind' => 'method', 'symbol' => $symbol];
+            // "Cannot call method trim() on string" names no class: a local method called trim() is unrelated.
+            if (str_contains($symbol, '::')) {
+                $candidates[] = ['kind' => 'method', 'symbol' => $symbol];
+            }
         }
         if ($context->functionName !== null) {
             $candidates[] = ['kind' => 'function', 'symbol' => $context->functionName];
         }
-        if ($context->propertyName !== null) {
-            $property = ltrim($context->propertyName, '$');
-            $candidates[] = ['kind' => 'property', 'symbol' => $context->className !== null ? $context->className . '::$' . $property : '$' . $property];
+        if ($context->propertyName !== null && $context->className !== null) {
+            $candidates[] = ['kind' => 'property', 'symbol' => $context->className . '::$' . ltrim($context->propertyName, '$')];
         }
         if ($context->className !== null) {
             foreach (['class', 'interface', 'trait', 'enum'] as $kind) {

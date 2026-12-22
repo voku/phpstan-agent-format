@@ -52,7 +52,7 @@ final class SerializerTest
         $markdown = (new MarkdownAgentSerializer())->serialize($presentation);
         TestCase::assertTrue(str_contains($markdown, '# PHPStan Agent Repair Envelope'), 'Markdown header should exist.');
         TestCase::assertTrue(str_contains($markdown, '- Rule: `n/a`'), 'Markdown serializer should fall back to n/a for missing rule identifiers.');
-        TestCase::assertTrue(str_contains($markdown, '  - `/tmp/a.php:12` Call to an undefined method Foo::bar().'), 'Markdown serializer should include file:line issue bullets.');
+        TestCase::assertTrue(str_contains($markdown, '  - `/tmp/a.php:12` (`method.notFound`) Call to an undefined method Foo::bar().'), 'Markdown serializer should include file:line issue bullets and a rule that differs from the cluster.');
 
         $compact = (new CompactTextAgentSerializer())->serialize($presentation);
         TestCase::assertTrue(str_contains($compact, 'phpstan-agent-format'), 'Compact serializer should provide brief summary.');

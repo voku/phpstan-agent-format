@@ -15,6 +15,7 @@ use Voku\PhpstanAgentFormat\Dto\IssueCluster;
 use Voku\PhpstanAgentFormat\Dto\PresentationResult;
 use Voku\PhpstanAgentFormat\Dto\SymbolContext;
 use Voku\PhpstanAgentFormat\Dto\TokenStats;
+use Voku\PhpstanAgentFormat\Serializer\SerializerFactory;
 use Voku\PhpstanAgentFormat\Tests\Support\TestCase;
 
 final class TokenBudgetReducerTest
@@ -25,6 +26,33 @@ final class TokenBudgetReducerTest
         self::assertReducerRemovesSecondaryLocationsBeforeOtherContext();
         self::assertReducerShrinksSnippetsBeforeDroppingRepresentatives();
         self::assertReducerDropsExtraRepresentativeIssuesWhenNeeded();
+        self::assertBudgetIsALimitAndNothingGetsLost();
+    }
+
+    private static function assertBudgetIsALimitAndNothingGetsLost(): void
+    {
+        $clusters = [];
+        for ($i = 0; $i < 60; ++$i) {
+            $file = sprintf('/tmp/File%02d.php', $i);
+            $clusters[] = new IssueCluster('c' . $i, 'nullable-propagation', 'argument.type', 'root', 'fix', 0.9, [$file . ':20'], [
+                self::createIssue(id: 'i' . $i, snippetLines: array_fill(0, 6, str_repeat('$code = 1; ', 8)), secondaryLocationLines: [1, 2]),
+            ], 0, issuesPerFile: [$file => 1]);
+        }
+
+        foreach (['toon', 'json', 'ndjson', 'markdown', 'compact'] as $mode) {
+            $config = AgentFormatConfig::fromParameters(['tokenBudget' => 1500, 'outputMode' => $mode]);
+            $reduced = (new TokenBudgetReducer($config))->reduce(new PresentationResult('tool', '2.1.x', 60, 0, $clusters, new TokenStats(0, 1500, false)));
+
+            TestCase::assertTrue($reduced->tokenStats->wasReduced, $mode . ' should report the reduction.');
+            TestCase::assertTrue($reduced->tokenStats->estimatedTokens <= 1500, $mode . ' should stay within the budget.');
+            TestCase::assertTrue($reduced->clusters !== [], $mode . ' should always report something to fix.');
+            TestCase::assertSame('c0', $reduced->clusters[0]->clusterId, $mode . ' should keep the most important cluster.');
+            TestCase::assertSame(60, count($reduced->clusters) + $reduced->omittedIssues(), $mode . ' should account for every issue.');
+
+            $output = SerializerFactory::forMode($config->outputMode)->serialize($reduced);
+            TestCase::assertTrue(str_contains($output, sprintf('Incomplete report: %d issues', $reduced->omittedIssues())), $mode . ' should tell the agent that issues are missing.');
+            TestCase::assertTrue(str_contains($output, sprintf('/tmp/File%02d.php', count($reduced->clusters))), $mode . ' should tell the agent where the missing issues are.');
+        }
     }
 
     private static function assertLargeBudgetKeepsFullContext(): void

@@ -6,6 +6,9 @@ namespace Voku\PhpstanAgentFormat\Dto;
 
 final readonly class FileLocation
 {
+    /** Placeholder for errors that belong to no file. */
+    public const NO_FILE = 'unknown.php';
+
     public function __construct(
         public string $file,
         public int $line,

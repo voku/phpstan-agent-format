@@ -7,6 +7,34 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+The report is reworked around one question: what does an agent need to fix the cause of these errors? Programs that read JSON or NDJSON keep their fields. The layout of TOON, markdown and compact text changes.
+
+### Added
+
+- Omitted issues are reported. A report that hits `maxClusters` or `tokenBudget` now has `summary.omittedClusters`, `summary.omittedIssues`, `summary.omittedFiles`, an `omittedFiles` list and a `nextStep`. Before, the remaining issues disappeared without a trace.
+- `issueCount`, `additionalIssues` and `additionalIssuesOmitted` per cluster: distinct messages beyond `maxIssuesPerCluster` are listed or counted instead of being called duplicates.
+- Cluster kinds `untyped-mixed-value`, `redundant-condition`, `unknown-class` and `syntax-error` with their own repair hints.
+- `includeRelatedDefinition` finds declarations in other files, for example the signature of the called method, also when it comes from a trait or parent class. `relatedDefinition.relation` tells whether it is the `target` of the message or only the `enclosing` declaration.
+- `scope` (function and line range around the issue) and the PHPStan `tip` per issue.
+
+### Changed
+
+- TOON, markdown and compact text are a lean projection of the report: relative paths, no empty fields, each repair hint once in `repairGuide`, no repeated snippets, tips or paths. Markdown now contains code and tips, compact text contains the messages with file and line.
+- Clusters follow the likely cause: the same message about one symbol is grouped across files, `mixed` errors are grouped per function or with the undefined method that causes them, all users of an unknown class are one cluster.
+- Clusters are sorted by importance: blocking problems first, then the clusters with the most issues.
+- `clusterId` no longer depends on line numbers. All ids change once with this release.
+- `tokenBudget` is measured on the serialized report and is a limit now. Before, reports could exceed it by half.
+- `nullCoalesce.*`, `isset.*`, `empty.*` and "always true/false" errors are `redundant-condition` instead of `nullable-propagation`: there is no null to handle.
+- The hint for unspecific errors no longer claims a cause and refers to the PHPStan message.
+
+### Fixed
+
+- Errors in traits point to the file of the trait and show its code. Before, they named the file of the class that uses the trait, with a line number of the trait.
+- `phpstanVersion` reports the installed version instead of `2.1.x`.
+- Hints are derived from the identifier and the types. A method name that contains "null" no longer makes an error a nullability problem.
+- Symbols and types are extracted correctly from more messages (constructors, closures, generic classes, `Cannot … on mixed`).
+- Tips no longer advise agents to disable `treatPhpDocTypesAsCertain`.
+
 ## [0.4.1] - 2026-12-18
 
 ### Fixed

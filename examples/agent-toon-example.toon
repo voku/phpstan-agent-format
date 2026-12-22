@@ -1,20 +1,129 @@
 tool: phpstan-agent-format
-phpstanVersion: 2.1.50
+phpstanVersion: 2.3.7
 summary:
-  totalIssues: 2
-  clusters: 1
+  totalIssues: 17
+  clusters: 8
   suppressedDuplicates: 1
   tokenStats:
-    estimatedTokens: 210
+    estimatedTokens: 2370
     tokenBudget: 12000
     wasReduced: false
-clusters[1]:
-  - clusterId: abc123def456
+repairGuide[4]{kind,rootCauseSummary,repairStrategySummary}:
+  unknown-class,"PHPStan cannot find this class, so code that uses it is effectively unchecked.","Fix the name or import. If the class exists, make it discoverable (dependency, autoload, scanFiles/scanDirectories). Re-run before fixing dependent errors."
+  untyped-mixed-value,A value of type mixed has no usable type at its source.,"Type the source once (parameter, property, return type or PHPDoc) or validate the value where it enters the code. Do not cast or add @var at each use."
+  nullable-propagation,Nullable value reaches a non-null expectation.,"Handle null where the value is produced, or guard before use. Accept null in the target type only if null is valid there."
+  undefined-member-from-inferred-type,The inferred type does not define the accessed member.,Check the member name and the receiver type. Correct the type at its source or narrow the receiver before access.
+clusters[8]:
+  - clusterId: dd17f67d2dd7
+    kind: unknown-class
+    ruleIdentifier: class.notFound
+    issueCount: 2
+    scope: "Order::export (lines 21-24)"
+    representativeIssues[2]:
+      - location: "tests/Fixture/Shop/Order.php:21"
+        message: "Parameter $writer of method Voku\\PhpstanAgentFormat\\Tests\\Fixture\\Shop\\Order::export() has invalid type Voku\\PhpstanAgentFormat\\Tests\\Fixture\\Shop\\CsvWriter."
+        snippet:
+          startLine: 19
+          lines[6]: "}","","public function export(CsvWriter $writer): void","{","    $writer->write($this);","}"
+      - line: 23
+        message: "Call to method write() on an unknown class Voku\\PhpstanAgentFormat\\Tests\\Fixture\\Shop\\CsvWriter."
+  - clusterId: 1261b69f0e8f
+    kind: untyped-mixed-value
+    ruleIdentifier: foreach.nonIterable
+    issueCount: 4
+    scope: "Cart::total (lines 11-22)"
+    representativeIssues[3]:
+      - location: "tests/Fixture/Shop/Cart.php:17"
+        message: "Argument of an invalid type mixed supplied for foreach, only iterables are supported."
+        snippet:
+          startLine: 15
+          lines[6]: "{","    $total = 0;","    foreach ($payload['items'] as $item) {","        $total += $item['price'] * $item['quantity'];","    }",""
+      - line: 18
+        rule: binaryOp.invalid
+        message: "Binary operation \"*\" between mixed and mixed results in an error."
+      - line: 18
+        rule: offsetAccess.nonOffsetAccessible
+        message: Cannot access offset 'price' on mixed.
+    additionalIssues[1]{line,rule,message}:
+      18,offsetAccess.nonOffsetAccessible,Cannot access offset 'quantity' on mixed.
+  - clusterId: 6562d056a270
+    kind: same-rule-same-symbol
+    ruleIdentifier: return.type
+    issueCount: 2
+    scope: "FormatsPrice::formatPrice (lines 9-12)"
+    representativeIssues[2]:
+      - location: "tests/Fixture/Shop/FormatsPrice.php:11"
+        message: "Method Voku\\PhpstanAgentFormat\\Tests\\Fixture\\Shop\\Cart::formatPrice() should return string but returns (float|int)."
+        snippet:
+          startLine: 9
+          lines[5]: "    public function formatPrice(int $cents): string","    {","        return $cents / 100;","    }","}"
+      - line: 11
+        message: "Method Voku\\PhpstanAgentFormat\\Tests\\Fixture\\Shop\\Order::formatPrice() should return string but returns (float|int)."
+  - clusterId: 5d3f0b8543fb
     kind: nullable-propagation
     ruleIdentifier: argument.type
-    rootCauseSummary: Nullable value reaches a non-null expectation.
-    repairStrategySummary: Constrain nullability earlier or widen the target type to accept null.
-    confidence: 0.7
-    affectedFiles[1]: src/Foo.php:57
-    representativeIssues[0]:
+    issueCount: 2
+    affectedFiles[2]: "tests/Fixture/Shop/InvoiceService.php:17","tests/Fixture/Shop/ReminderService.php:15"
+    representativeIssues[1]:
+      - location: "tests/Fixture/Shop/InvoiceService.php:17"
+        message: "Parameter #1 $recipient of method Voku\\PhpstanAgentFormat\\Tests\\Fixture\\Shop\\Mailer::send() expects non-empty-string, non-empty-string|null given."
+        definition: "tests/Fixture/Shop/Mailer.php:12-15 public function send(string $recipient, string $body): void"
+        snippet:
+          startLine: 15
+          lines[5]: "        $customer = $this->customers->find($customerId);","","        $this->mailer->send($customer->email(), 'Your invoice is ready.');","    }","}"
     suppressedDuplicateCount: 1
+  - clusterId: 870df80ae9d4
+    kind: undefined-member-from-inferred-type
+    ruleIdentifier: method.notFound
+    issueCount: 2
+    scope: "Order::ship (lines 11-14)"
+    representativeIssues[2]:
+      - location: "tests/Fixture/Shop/Order.php:13"
+        message: "Call to an undefined method Voku\\PhpstanAgentFormat\\Tests\\Fixture\\Shop\\Customer::shippingAddress()."
+        definition: "tests/Fixture/Shop/Customer.php:7-20 final class Customer"
+        snippet:
+          startLine: 11
+          lines[6]: "public function ship(Customer $customer): string","{","    return $customer->shippingAddress();","}","","public function bill(Customer $customer): string"
+      - line: 13
+        rule: return.type
+        message: "Method Voku\\PhpstanAgentFormat\\Tests\\Fixture\\Shop\\Order::ship() should return string but returns mixed."
+  - clusterId: 4a8c0fe9dd5a
+    kind: undefined-member-from-inferred-type
+    ruleIdentifier: method.notFound
+    issueCount: 2
+    scope: "Order::bill (lines 16-19)"
+    representativeIssues[2]:
+      - location: "tests/Fixture/Shop/Order.php:18"
+        message: "Call to an undefined method Voku\\PhpstanAgentFormat\\Tests\\Fixture\\Shop\\Customer::billingAddress()."
+        definition: "tests/Fixture/Shop/Customer.php:7-20 final class Customer"
+        snippet:
+          startLine: 16
+          lines[6]: "public function bill(Customer $customer): string","{","    return $customer->billingAddress();","}","","public function export(CsvWriter $writer): void"
+      - line: 18
+        rule: return.type
+        message: "Method Voku\\PhpstanAgentFormat\\Tests\\Fixture\\Shop\\Order::bill() should return string but returns mixed."
+  - clusterId: f1a2d7147bd7
+    kind: same-rule-same-symbol
+    ruleIdentifier: argument.type
+    issueCount: 2
+    scope: "Mailer::send (lines 16-19)"
+    representativeIssues[2]:
+      - location: "tests/Fixture/Shop/Queue/Mailer.php:18"
+        message: "Parameter #1 $cents of method Voku\\PhpstanAgentFormat\\Tests\\Fixture\\Shop\\Cart::formatPrice() expects int, string given."
+        definition: "tests/Fixture/Shop/FormatsPrice.php:9-12 public function formatPrice(int $cents): string"
+        snippet:
+          startLine: 16
+          lines[5]: "    public function send(string $recipient, Cart $cart): void","    {","        $this->mailer->send($recipient, $cart->formatPrice('100'));","    }","}"
+      - line: 18
+        message: "Parameter #1 $recipient of method Voku\\PhpstanAgentFormat\\Tests\\Fixture\\Shop\\Mailer::send() expects non-empty-string, string given."
+        definition: "tests/Fixture/Shop/Mailer.php:12-15 public function send(string $recipient, string $body): void"
+  - clusterId: 88186395549e
+    kind: nullable-propagation
+    ruleIdentifier: method.nonObject
+    scope: "InvoiceService::notify (lines 13-18)"
+    representativeIssues[1]:
+      - location: "tests/Fixture/Shop/InvoiceService.php:17"
+        message: "Cannot call method email() on Voku\\PhpstanAgentFormat\\Tests\\Fixture\\Shop\\Customer|null."
+        snippet:
+          startLine: 15
+          lines[5]: "        $customer = $this->customers->find($customerId);","","        $this->mailer->send($customer->email(), 'Your invoice is ready.');","    }","}"
