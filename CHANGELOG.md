@@ -20,7 +20,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 - `redactPatterns`: patterns with delimiters, such as `/api_key=\S+/i` or `~token=\S+~i`, silently redacted nothing. They are now applied with and without the delimiters. A pattern that is meant literally but looks like that, such as `#[0-9]+#`, can redact more than before; write `\#[0-9]+#` to avoid it.
 - `redactPatterns`: a pattern with an escaped slash, such as `path\/key=\S+`, was rejected as invalid.
-- `redactPatterns`: if a pattern fails on a text, for example because of PCRE's backtrack limit, the text is replaced by a marker. Before, it was printed unredacted.
+- `redactPatterns`: if a pattern fails on a text, for example because of PCRE's backtrack limit, the text is replaced by a marker. Before, it was printed unredacted. The same marker replaces a text in which a pattern such as `key=.{3}` cut a UTF-8 character; before, such a text ended the run without a report.
 - `relatedDefinition`: a secret that contains `;` or `{` is redacted before the declaration is cut there, so its first part no longer stays visible.
 - Markdown and compact output: line breaks and quotes in messages, titles, refs, rule identifiers and file names can no longer add lines or fields to the report. Quotes and backslashes in quoted compact values are escaped now.
 - README: the order of the token budget reduction steps, and that a report can still be over the budget after the last step.

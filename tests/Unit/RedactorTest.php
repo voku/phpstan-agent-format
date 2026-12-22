@@ -112,6 +112,9 @@ final class RedactorTest
         try {
             TestCase::assertSame(self::FAILED, (new Redactor(['(a+)+$', 'unrelated']))->redact(str_repeat('a', 60) . '! api_key=abc'), 'A text on which a pattern runs into a PCRE limit must not be printed.');
             TestCase::assertSame(self::FAILED, (new Redactor(['/api_key=\w+/u']))->redact("\xFF api_key=abc"), 'Invalid UTF-8 with the u flag must not be printed.');
+            TestCase::assertSame(self::FAILED, (new Redactor(['key=.{3}']))->redact('key=xyäbc'), 'A pattern that cuts a character must not leave a text that JSON cannot hold.');
+            TestCase::assertSame('[REDACTED]bc', (new Redactor(['key=(?:\w|ä){3}']))->redact('key=xyäbc'), 'A pattern that ends between two characters is no failure.');
+            TestCase::assertSame("\xFF [REDACTED]", (new Redactor(['key=\w+']))->redact("\xFF key=abc"), 'A text that is not UTF-8 is redacted as usual.');
         } finally {
             restore_error_handler();
         }
@@ -128,6 +131,8 @@ final class RedactorTest
 final class DeclarationFixture
 {
     public string $dsn = 'key=ab;cd'; public string $token = 'hunter2'; // key=1
+    public string $brace = 'key=ab{cd'; public string $other = 'visible';
+    public function split(string $by = ';', string $key = 'key=1'): void {}
 }
 PHP);
 
@@ -142,6 +147,14 @@ PHP);
                 $definition = (new RelatedDefinitionExtractor(new PhpSymbolScanner(), new Redactor($patterns)))->extract($fixture, 5, $context);
                 TestCase::assertSame([$expected], $definition?->snippet, 'The declaration must be redacted before and after it is cut.');
             }
+
+            $context = new SymbolContext('DeclarationFixture', null, 'brace', null, null, null, null, null);
+            $definition = (new RelatedDefinitionExtractor(new PhpSymbolScanner(), new Redactor(["key=[^']+"])))->extract($fixture, 6, $context);
+            TestCase::assertSame(["public string \$brace = '[REDACTED]';"], $definition?->snippet, 'A brace inside of the secret must not take the next declaration along.');
+
+            $context = new SymbolContext('DeclarationFixture', 'split', null, null, null, null, null, null);
+            $definition = (new RelatedDefinitionExtractor(new PhpSymbolScanner(), new Redactor(["key=[^']+"])))->extract($fixture, 7, $context);
+            TestCase::assertSame(["public function split(string \$by = ';', string \$key = '[REDACTED]'): void {"], $definition?->snippet, 'A semicolon before the brace is not the end of a method.');
         } finally {
             unlink($fixture);
         }

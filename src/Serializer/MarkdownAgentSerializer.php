@@ -60,10 +60,8 @@ final class MarkdownAgentSerializer implements AgentSerializerInterface
     private static function code(string $text): string
     {
         // A backtick would end the code span, so the fence has to be longer than any run of backticks in the text.
-        $fence = '`';
-        while (str_contains($text, $fence)) {
-            $fence .= '`';
-        }
+        preg_match_all('/`++/', $text, $runs);
+        $fence = str_repeat('`', max([0, ...array_map(strlen(...), $runs[0])]) + 1);
         $padding = $fence === '`' ? '' : ' ';
 
         return $fence . $padding . $text . $padding . $fence;

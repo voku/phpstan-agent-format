@@ -316,7 +316,7 @@ Keep changes minimal and preserve behavior.
 Rerun PHPStan after each fix.
 ```
 
-Texts from outside, such as messages, rule identifiers, file names and notices, cannot add lines to a report. JSON, NDJSON and TOON encode them. Markdown puts a space in place of line breaks and control characters. Compact does the same in values without quotes, and writes quoted values with the escapes of a JSON string (`\"`, `\\`, `\n`).
+Texts from outside, such as messages, rule identifiers, file names and notices, cannot add lines to a report. JSON, NDJSON and TOON encode line breaks. (TOON leaves U+0085, U+2028 and U+2029 as they are; they do not end a TOON line.) Markdown puts a space in place of line breaks and control characters. Compact does the same in values without quotes, and writes quoted values with the escapes of a JSON string (`\"`, `\\`, `\n`).
 
 ---
 
@@ -453,7 +453,7 @@ Write patterns without delimiters, and flags as `(?i)`. A pattern that is also a
 
 Check that a pattern hides what you expect. Without flags, a pattern in `( )`, `[ ]`, `< >`, quotes or dots counts as one without delimiters. So does a pattern that only looks like a PHP regex, such as `/a/b=\S+/i` with its unescaped slash or `/key=\S+/gi` with a flag that PHP does not know. It then hides only the text as it is written.
 
-Redaction fails closed. An invalid pattern is a configuration error and no report is written, also on green runs. If a pattern fails on one text, for example because of PCRE's backtrack limit, the whole text is replaced by `[REDACTED: redactPatterns failed on this text]`.
+Redaction fails closed. An invalid pattern is a configuration error and no report is written, also on green runs. If a pattern fails on one text, for example because of PCRE's backtrack limit, or cuts a UTF-8 character, as `key=.{3}` can, the whole text is replaced by `[REDACTED: redactPatterns failed on this text]`.
 
 ---
 

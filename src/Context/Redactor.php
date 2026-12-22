@@ -34,6 +34,7 @@ final class Redactor
 
     public function redact(string $value): string
     {
+        $isUtf8 = self::isUtf8($value);
         foreach ($this->patterns as $readings) {
             $value = count($readings) === 1
                 ? preg_replace($readings[0], self::MARKER, $value)
@@ -44,7 +45,13 @@ final class Redactor
             }
         }
 
-        return $value;
+        // Without the u flag, `key=.{3}` can end inside of a character. No output format could print the rest of it.
+        return $isUtf8 && !self::isUtf8($value) ? self::FAILURE_MARKER : $value;
+    }
+
+    private static function isUtf8(string $value): bool
+    {
+        return preg_match('//u', $value) === 1;
     }
 
     /**

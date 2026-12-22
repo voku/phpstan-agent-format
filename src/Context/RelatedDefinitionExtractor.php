@@ -78,8 +78,10 @@ final readonly class RelatedDefinitionExtractor
             foreach (['{', ';'] as $end) {
                 if (str_contains($joined, $end)) {
                     $redacted = $this->redactor->redact($joined);
+                    // The end that was found can be a part of the secret. If no other one is left, the first { or ; counts.
+                    $ends = str_contains($redacted, $end) ? $end : '{;';
 
-                    return $this->redactor->redact(trim(substr($redacted, 0, strcspn($redacted, $end) + 1)));
+                    return $this->redactor->redact(trim(substr($redacted, 0, strcspn($redacted, $ends) + 1)));
                 }
             }
         }
