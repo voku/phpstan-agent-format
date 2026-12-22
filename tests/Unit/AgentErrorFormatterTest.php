@@ -19,6 +19,7 @@ final class AgentErrorFormatterTest
         self::assertDocblockAndRelatedDefinitionOptions();
         self::assertEveryTextFromOutsideIsRedacted();
         self::assertCutClustersAreCounted();
+        self::assertTipsKeepTheirCharacters();
     }
 
     private static function assertCleanRunsReturnZeroExitCode(): void
@@ -385,6 +386,22 @@ PHP);
 
         foreach (['json', 'toon', 'ndjson', 'markdown', 'compact'] as $mode) {
             TestCase::assertTrue(!str_contains(strtolower($render($mode, 3)), 'suppressedcluster') && !str_contains($render($mode, 3), 'Suppressed clusters'), 'A report with all clusters has no such counter: ' . $mode);
+        }
+    }
+
+    private static function assertTipsKeepTheirCharacters(): void
+    {
+        foreach ([
+            // The second byte of "Å" is a line break outside of UTF-8, and "„" and "…" share a byte with the bullet.
+            'Class Åland not found.' => 'Class Åland not found.',
+            '„Foo“ is deprecated' => '„Foo“ is deprecated.',
+            "• … and more\r\n• Second" => '… and more.',
+            "Learn more at <fg=cyan>https://phpstan.org</>\n - Second" => 'Second.',
+        ] as $tip => $expected) {
+            $report = (new AgentErrorFormatter(['agentFormat' => ['outputMode' => 'json', 'tokenBudget' => 100000]]))->formatPhpstanJsonExport(
+                ['files' => ['/tmp/tip.php' => ['messages' => [['message' => 'A plain message.', 'line' => 1, 'tip' => $tip]]]], 'errors' => []],
+            );
+            TestCase::assertTrue(str_contains($report, json_encode('PHPStan tip: ' . $expected, JSON_THROW_ON_ERROR)), sprintf('The report must contain the tip: %s', $tip));
         }
     }
 }

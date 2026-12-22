@@ -133,6 +133,7 @@ final class DeclarationFixture
     public string $dsn = 'key=ab;cd'; public string $token = 'hunter2'; // key=1
     public string $brace = 'key=ab{cd'; public string $other = 'visible';
     public function split(string $by = ';', string $key = 'key=1'): void {}
+    public function join(string $by = ';', string $password = ''): void {}
 }
 PHP);
 
@@ -155,6 +156,10 @@ PHP);
             $context = new SymbolContext('DeclarationFixture', 'split', null, null, null, null, null, null);
             $definition = (new RelatedDefinitionExtractor(new PhpSymbolScanner(), new Redactor(["key=[^']+"])))->extract($fixture, 7, $context);
             TestCase::assertSame(["public function split(string \$by = ';', string \$key = '[REDACTED]'): void {"], $definition?->snippet, 'A semicolon before the brace is not the end of a method.');
+
+            $context = new SymbolContext('DeclarationFixture', 'join', null, null, null, null, null, null);
+            $definition = (new RelatedDefinitionExtractor(new PhpSymbolScanner(), new Redactor(['(?i)password\s*=\s*.+'])))->extract($fixture, 8, $context);
+            TestCase::assertSame(["public function join(string \$by = ';', string \$[REDACTED]"], $definition?->snippet, 'A semicolon before a redacted brace is not the end of a method.');
         } finally {
             unlink($fixture);
         }
