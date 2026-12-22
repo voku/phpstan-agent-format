@@ -49,7 +49,7 @@ final readonly class RelatedDefinitionExtractor
         };
 
         return $this->definition(
-            fn (): ?array => $this->symbolScanner->findSymbolDeclaration($targetFile ?? $file, $issue->location->line, $symbols),
+            fn (): ?array => $this->symbolScanner->findSymbolDeclaration($targetFile ?? $file, $symbols),
             RelatedDefinition::RELATION_TARGET,
         );
     }

@@ -56,29 +56,16 @@ final class PhpSymbolScanner
      *
      * @return Declaration|null
      */
-    public function findSymbolDeclaration(string $file, int $line, SymbolContext $symbolContext): ?array
+    public function findSymbolDeclaration(string $file, SymbolContext $symbolContext): ?array
     {
         $declarations = $this->declarations($file);
-        $candidates = $this->candidateSymbols($symbolContext);
 
-        foreach ($candidates as $candidate) {
-            $best = null;
+        foreach ($this->candidateSymbols($symbolContext) as $candidate) {
             foreach ($declarations as $declaration) {
-                if ($declaration['kind'] !== $candidate['kind']) {
-                    continue;
+                // The parser keeps one declaration per full name, so the first match is the only one.
+                if ($declaration['kind'] === $candidate['kind'] && ltrim($declaration['qualifiedSymbol'], '\\') === ltrim($candidate['symbol'], '\\')) {
+                    return $declaration;
                 }
-
-                if (ltrim($declaration['qualifiedSymbol'], '\\') !== ltrim($candidate['symbol'], '\\')) {
-                    continue;
-                }
-
-                if ($best === null || abs($declaration['line'] - $line) < abs($best['line'] - $line)) {
-                    $best = $declaration;
-                }
-            }
-
-            if ($best !== null) {
-                return $best;
             }
         }
 
