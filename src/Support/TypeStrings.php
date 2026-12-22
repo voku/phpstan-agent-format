@@ -75,7 +75,30 @@ final class TypeStrings
 
     public static function isGeneric(string $type): bool
     {
-        return preg_match('/[A-Za-z_\\\\][A-Za-z0-9_\\\\-]*\s*<.+>/', $type) === 1;
+        return preg_match('/[A-Za-z_\\\\][A-Za-z0-9_\\\\-]*\s*<.+>/', self::withoutRanges($type)) === 1;
+    }
+
+    /**
+     * True when only ranges such as `int<0, max>` and `float<0.0, 1.5>` or number literals keep the types from matching.
+     */
+    public static function differOnlyInRange(string $expected, string $inferred): bool
+    {
+        if (self::withoutRanges($expected . ' ' . $inferred) === $expected . ' ' . $inferred) {
+            return false;
+        }
+
+        $baseTypes = static fn (string $type): array => self::topLevelUnion(preg_replace(
+            ['/(?<![\w.\'"$-])-?\d+\.\d+(?![\w\'"])/', '/(?<![\w.\'"$-])-?\d+(?![\w.\'"]|\??:)/'],
+            ['float', 'int'],
+            self::withoutRanges($type),
+        ) ?? $type);
+
+        return array_diff($baseTypes($inferred), $baseTypes($expected)) === [];
+    }
+
+    private static function withoutRanges(string $type): string
+    {
+        return preg_replace('/\b(int|float)<[^<>]*>/', '$1', $type) ?? $type;
     }
 
     public static function hasShape(string $type): bool

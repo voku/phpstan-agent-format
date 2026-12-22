@@ -117,6 +117,7 @@ final class SerializerTest
             '- Total issues: 1',
             '- Clusters: 1',
             '- Suppressed duplicates: 0',
+            '- Rule documentation: `https://phpstan.org/error-identifiers/{ruleIdentifier}`',
             '',
             '## [same-rule-same-symbol] c1',
             '- Rule: `` rule # `x`" cause="fake ``',
@@ -140,6 +141,7 @@ final class SerializerTest
         $quoted = '"Broken.\r\n\n## [fake] c2\u2028- Rule: `fake`\n[c2] rule=fake cause=\"x\" \\\\"';
         TestCase::assertSame([
             'phpstan-agent-format totalIssues=1 clusters=1 suppressed=0',
+            'docs: https://phpstan.org/error-identifiers/{ruleIdentifier}',
             '[c1] rule=rule # `x`\" cause=\"fake kind=same-rule-same-symbol',
             '  /tmp/a.php # fake:12 ' . $flat,
             '    tip: ' . $flat,

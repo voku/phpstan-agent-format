@@ -10,11 +10,13 @@ use Voku\PhpstanAgentFormat\Budget\TokenBudgetReducer;
 use Voku\PhpstanAgentFormat\Cluster\IssueClusterer;
 use Voku\PhpstanAgentFormat\Config\AgentFormatConfig;
 use Voku\PhpstanAgentFormat\Context\IssueContextEnricher;
+use Voku\PhpstanAgentFormat\Dto\AgentIssue;
 use Voku\PhpstanAgentFormat\Dto\Notice;
 use Voku\PhpstanAgentFormat\Dto\PresentationResult;
 use Voku\PhpstanAgentFormat\Dto\TokenStats;
 use Voku\PhpstanAgentFormat\Ingestion\PhpstanJsonExportIngestor;
 use Voku\PhpstanAgentFormat\Normalizer\IssueNormalizer;
+use Voku\PhpstanAgentFormat\Support\OptionalGetter;
 
 final readonly class AgentPresentationBuilder
 {
@@ -35,7 +37,15 @@ final readonly class AgentPresentationBuilder
      */
     public function buildFromAnalysisResult(AnalysisResult $analysisResult, array $notices = []): PresentationResult
     {
-        return $this->buildFromNormalizedIssues($this->issueNormalizer->normalize($analysisResult), $notices);
+        // Exists since PHPStan 2.3.5.
+        $fixableIgnoredErrors = OptionalGetter::call($analysisResult, 'getFixableIgnoredErrors');
+
+        return $this->buildFromNormalizedIssues(
+            $this->issueNormalizer->normalize($analysisResult),
+            $notices,
+            $this->issueNormalizer->isIncomplete($analysisResult->getFileSpecificErrors(), $analysisResult->getNotFileSpecificErrors()),
+            is_array($fixableIgnoredErrors) ? count($fixableIgnoredErrors) : 0,
+        );
     }
 
     /**
@@ -52,14 +62,15 @@ final readonly class AgentPresentationBuilder
                 $ingested['notFileSpecificErrors'],
             ),
             $notices,
+            $this->issueNormalizer->isIncomplete($ingested['fileSpecificErrors'], $ingested['notFileSpecificErrors']),
         );
     }
 
     /**
-     * @param list<\Voku\PhpstanAgentFormat\Dto\AgentIssue> $issues
+     * @param list<AgentIssue> $issues
      * @param list<Notice> $notices
      */
-    private function buildFromNormalizedIssues(array $issues, array $notices): PresentationResult
+    private function buildFromNormalizedIssues(array $issues, array $notices, bool $incomplete, int $fixableIgnoredIssues = 0): PresentationResult
     {
         $allClusters = $this->issueClusterer->cluster($issues);
         $clusters = array_map($this->contextEnricher->enrich(...), array_slice($allClusters, 0, $this->config->maxClusters));
@@ -78,6 +89,9 @@ final readonly class AgentPresentationBuilder
             tokenStats: new TokenStats(0, $this->config->tokenBudget, false),
             notices: $notices,
             omittedClusters: array_slice($allClusters, $this->config->maxClusters),
+            incomplete: $incomplete,
+            fixableIssues: count(array_filter($issues, static fn (AgentIssue $issue): bool => $issue->fixable)),
+            fixableIgnoredIssues: $fixableIgnoredIssues,
         );
 
         return $this->tokenBudgetReducer->reduce($presentation);

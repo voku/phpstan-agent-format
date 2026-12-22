@@ -1,4 +1,5 @@
 phpstan-agent-format totalIssues=17 clusters=8 suppressed=1
+docs: https://phpstan.org/error-identifiers/{ruleIdentifier}
 fix unknown-class: Fix the name or import. If the class exists, make it discoverable (dependency, autoload, scanFiles/scanDirectories). Re-run before fixing dependent errors.
 fix untyped-mixed-value: Type the source once (parameter, property, return type or PHPDoc) or validate the value where it enters the code. Do not cast or add @var at each use.
 fix nullable-propagation: Handle null where the value is produced, or guard before use. Accept null in the target type only if null is valid there.

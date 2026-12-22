@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Voku\PhpstanAgentFormat\Ingestion;
 
 use InvalidArgumentException;
+use JsonException;
 use Voku\PhpstanAgentFormat\Support\MetadataNormalizer;
 
 final class PhpstanJsonExportIngestor
@@ -15,9 +16,7 @@ final class PhpstanJsonExportIngestor
      */
     public function ingest(array|string $payload): array
     {
-        $decoded = is_string($payload)
-            ? json_decode($this->normalizeJsonPayload($payload), true, 512, JSON_THROW_ON_ERROR)
-            : $payload;
+        $decoded = is_string($payload) ? $this->decode($payload) : $payload;
 
         if (!is_array($decoded)) {
             throw new InvalidArgumentException('PHPStan JSON export must decode to an object-like array.');
@@ -64,6 +63,7 @@ final class PhpstanJsonExportIngestor
                         nodeType: $nodeType,
                         traitFilePath: $traitFilePath,
                         fixable: ($message['fixable'] ?? null) === true,
+                        ignorable: ($message['ignorable'] ?? null) !== false,
                     );
                 }
             }
@@ -83,6 +83,20 @@ final class PhpstanJsonExportIngestor
             'fileSpecificErrors' => $fileSpecificErrors,
             'notFileSpecificErrors' => $notFileSpecificErrors,
         ];
+    }
+
+    private function decode(string $payload): mixed
+    {
+        $json = $this->normalizeJsonPayload($payload);
+
+        try {
+            return json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+        } catch (JsonException $exception) {
+            // A capture with stderr can end with warnings or, with -v, "Elapsed time: ...".
+            $decoded = json_decode(substr($json, 0, (int) strrpos($json, '}') + 1), true);
+
+            return $decoded ?? throw $exception;
+        }
     }
 
     private function normalizeJsonPayload(string $payload): string

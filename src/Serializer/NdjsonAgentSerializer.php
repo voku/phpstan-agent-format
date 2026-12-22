@@ -21,9 +21,10 @@ final class NdjsonAgentSerializer implements AgentSerializerInterface
             'phpstanVersion' => $root['phpstanVersion'],
             'summary' => $root['summary'],
         ];
-        if (isset($root['omittedFiles'], $root['nextStep'])) {
-            $summary['omittedFiles'] = $root['omittedFiles'];
-            $summary['nextStep'] = $root['nextStep'];
+        foreach (['identifierDocs', 'omittedFiles', 'nextStep'] as $key) {
+            if (isset($root[$key])) {
+                $summary[$key] = $root[$key];
+            }
         }
         $lines[] = json_encode($summary, self::JSON_FLAGS);
 

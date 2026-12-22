@@ -25,6 +25,15 @@ final readonly class MarkdownAgentSerializer implements AgentSerializerInterface
             sprintf('- Clusters: %d', count($root['clusters'])),
             sprintf('- Suppressed duplicates: %d', $root['summary']['suppressedDuplicates']),
         ];
+        if ($presentation->fixableIssues > 0) {
+            $lines[] = sprintf('- Fixable by `phpstan analyse --fix`: %d', $presentation->fixableIssues);
+        }
+        if ($presentation->fixableIgnoredIssues > 0) {
+            $lines[] = sprintf('- Ignored, fixable by `phpstan analyse --fix-ignored`: %d', $presentation->fixableIgnoredIssues);
+        }
+        if (isset($root['identifierDocs'])) {
+            $lines[] = sprintf('- Rule documentation: %s', self::code($root['identifierDocs']));
+        }
         if (isset($root['nextStep'])) {
             $lines[] = sprintf('- %s', $root['nextStep']);
         }

@@ -3,6 +3,7 @@
 - Total issues: 17
 - Clusters: 8
 - Suppressed duplicates: 1
+- Rule documentation: `https://phpstan.org/error-identifiers/{ruleIdentifier}`
 
 ## Repair guide
 - unknown-class: PHPStan cannot find this class, so code that uses it is effectively unchecked. Fix the name or import. If the class exists, make it discoverable (dependency, autoload, scanFiles/scanDirectories). Re-run before fixing dependent errors.

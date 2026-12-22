@@ -20,6 +20,7 @@ final readonly class ImportedPhpstanError
         private ?string $nodeType = null,
         private ?string $traitFilePath = null,
         private bool $fixable = false,
+        private bool $ignorable = true,
     ) {
     }
 
@@ -79,5 +80,18 @@ final readonly class ImportedPhpstanError
     public function getTraitFilePath(): ?string
     {
         return $this->traitFilePath;
+    }
+
+    public function canBeIgnored(): bool
+    {
+        return $this->ignorable;
+    }
+
+    /**
+     * True for errors that PHPStan reports for an exception. A result with one of them leaves out all other errors.
+     */
+    public function hasNonIgnorableException(): bool
+    {
+        return !$this->ignorable && in_array($this->identifier, ['phpstan.parse', 'phpstan.internal', 'phpstan.reflection'], true);
     }
 }

@@ -22,12 +22,19 @@ final readonly class CompactTextAgentSerializer implements AgentSerializerInterf
         $root = $this->leanReport->build($presentation);
 
         $lines = [sprintf(
-            'phpstan-agent-format totalIssues=%d clusters=%d suppressed=%d%s',
+            'phpstan-agent-format totalIssues=%d clusters=%d suppressed=%d%s%s%s%s',
             $presentation->totalIssues,
             count($root['clusters']),
             $root['summary']['suppressedDuplicates'],
-            isset($root['nextStep']) ? sprintf(' omittedIssues=%d', $presentation->omittedIssues()) : '',
+            isset($root['omittedFiles']) ? sprintf(' omittedIssues=%d', $presentation->omittedIssues()) : '',
+            $presentation->incomplete ? ' incomplete=true' : '',
+            $presentation->fixableIssues > 0 ? sprintf(' fixable=%d', $presentation->fixableIssues) : '',
+            $presentation->fixableIgnoredIssues > 0 ? sprintf(' fixableIgnored=%d', $presentation->fixableIgnoredIssues) : '',
         )];
+
+        if (isset($root['identifierDocs'])) {
+            $lines[] = 'docs: ' . $root['identifierDocs'];
+        }
 
         foreach ($root['repairGuide'] ?? [] as $guide) {
             $lines[] = sprintf('fix %s: %s', $guide['kind'], $guide['repairStrategySummary']);
@@ -71,8 +78,11 @@ final readonly class CompactTextAgentSerializer implements AgentSerializerInterf
             }
         }
 
-        if (isset($root['omittedFiles'], $root['nextStep'])) {
+        if (isset($root['omittedFiles'])) {
             $lines[] = 'omitted: ' . implode(' ', array_map(static fn (array $entry): string => sprintf('%s(%d)', $entry['file'], $entry['issues']), $root['omittedFiles']));
+        }
+
+        if (isset($root['nextStep'])) {
             $lines[] = $root['nextStep'];
         }
 

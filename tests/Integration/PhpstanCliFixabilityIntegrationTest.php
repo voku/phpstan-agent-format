@@ -59,6 +59,42 @@ final class PhpstanCliFixabilityIntegrationTest
             TestCase::assertTrue(!array_key_exists('fixable', $issues[$stringCast]), 'A string cast must not be marked automatically fixable.');
             TestCase::assertSame('cast.useless', $issues[$integerCast]['ruleIdentifier'], 'Fixable issue must retain the upstream identifier.');
         }
+
+        self::assertFixableIssuesAreCounted($root, $upstreamSupportsFixes);
+    }
+
+    private static function assertFixableIssuesAreCounted(string $root, bool $upstreamSupportsFixes): void
+    {
+        $configPath = sys_get_temp_dir() . '/phpstan-agent-format-fixability-' . sha1((string) microtime(true)) . '.neon';
+        file_put_contents($configPath, implode("\n", [
+            'includes:',
+            '    - ' . $root . '/tests/Config/phpstan-agent-fixability.neon',
+            '',
+            'parameters:',
+            '    paths:',
+            '        - ' . $root . '/tests/Fixture/FixabilityManyCasts.php',
+            '        - ' . $root . '/tests/Fixture/FixabilityIgnoredCast.php',
+            '    agentFormat:',
+            '        maxIssuesPerCluster: 3',
+            '',
+        ]));
+
+        try {
+            [$agentJson, $agentExit] = TestCase::runPhpstan($root, $configPath, 'agent');
+        } finally {
+            if (is_file($configPath)) {
+                unlink($configPath);
+            }
+        }
+
+        TestCase::assertSame(1, $agentExit, 'The casts must fail PHPStan.');
+
+        /** @var array{summary: array{totalIssues: int, suppressedDuplicates: int, fixableIssues?: int, fixableIgnoredIssues?: int}} $agent */
+        $agent = json_decode($agentJson, true, 512, JSON_THROW_ON_ERROR);
+        // FixabilityCasts.php adds the fixable integer cast and the string cast.
+        TestCase::assertSame([7, 2], [$agent['summary']['totalIssues'], $agent['summary']['suppressedDuplicates']], 'Three casts represent the cluster of five.');
+        TestCase::assertSame($upstreamSupportsFixes ? 6 : null, $agent['summary']['fixableIssues'] ?? null, 'The summary must count all fixable casts.');
+        TestCase::assertSame($upstreamSupportsFixes ? 1 : null, $agent['summary']['fixableIgnoredIssues'] ?? null, 'The summary must count the ignored fixable cast.');
     }
 
     /**
