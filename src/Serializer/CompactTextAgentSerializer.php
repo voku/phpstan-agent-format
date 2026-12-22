@@ -8,49 +8,101 @@ use Voku\PhpstanAgentFormat\Contract\AgentSerializerInterface;
 use Voku\PhpstanAgentFormat\Dto\PresentationResult;
 use Voku\PhpstanAgentFormat\Support\SingleLine;
 
-final class CompactTextAgentSerializer implements AgentSerializerInterface
+/**
+ * Everything needed to act (place, message, tip, declaration) without source snippets.
+ */
+final readonly class CompactTextAgentSerializer implements AgentSerializerInterface
 {
+    public function __construct(private LeanReport $leanReport = new LeanReport())
+    {
+    }
+
     public function serialize(PresentationResult $presentation): string
     {
-        $root = $presentation->toArray();
-        $lines = [
-            sprintf(
-                'phpstan-agent-format totalIssues=%d clusters=%d suppressed=%d',
-                $root['summary']['totalIssues'],
-                $root['summary']['clusters'],
-                $root['summary']['suppressedDuplicates']
-            ),
-        ];
+        $root = $this->leanReport->build($presentation);
 
-        if (isset($root['summary']['suppressedClusters'], $root['summary']['suppressedClusterIssues'])) {
-            $lines[0] .= sprintf(
-                ' suppressedClusters=%d suppressedClusterIssues=%d',
-                $root['summary']['suppressedClusters'],
-                $root['summary']['suppressedClusterIssues']
-            );
+        $lines = [sprintf(
+            'phpstan-agent-format totalIssues=%d clusters=%d suppressed=%d%s',
+            $presentation->totalIssues,
+            count($root['clusters']),
+            $root['summary']['suppressedDuplicates'],
+            isset($root['nextStep']) ? sprintf(' omittedIssues=%d', $presentation->omittedIssues()) : '',
+        )];
+
+        foreach ($root['repairGuide'] ?? [] as $guide) {
+            $lines[] = sprintf('fix %s: %s', $guide['kind'], $guide['repairStrategySummary']);
         }
 
         foreach ($root['clusters'] as $cluster) {
             $lines[] = sprintf(
-                '[%s] rule=%s cause=%s fix=%s dup=%d',
+                '[%s] rule=%s kind=%s%s%s',
                 $cluster['clusterId'],
                 self::word($cluster['ruleIdentifier'] ?? 'n/a'),
-                SingleLine::quote($cluster['rootCauseSummary']),
-                SingleLine::quote($cluster['repairStrategySummary']),
-                $cluster['suppressedDuplicateCount']
+                $cluster['kind'],
+                isset($cluster['issueCount']) ? ' issues=' . $cluster['issueCount'] : '',
+                isset($cluster['scope']) ? ' in ' . $cluster['scope'] : '',
             );
+
+            $previousFile = null;
+            foreach ($cluster['representativeIssues'] as $issue) {
+                $location = $issue['location'] ?? (isset($issue['line']) ? $previousFile . ':' . $issue['line'] : null);
+                $lines[] = $this->issueLine($location, $issue['rule'] ?? null, $issue['message'], $previousFile)
+                    . (isset($issue['fixable']) ? ' [fixable]' : '');
+                if (isset($issue['tip'])) {
+                    $lines[] = '    tip: ' . $issue['tip'];
+                }
+                if (isset($issue['definition'])) {
+                    $lines[] = '    def: ' . $issue['definition'];
+                }
+            }
+
+            foreach ($cluster['additionalIssues'] ?? [] as $issue) {
+                $location = isset($issue['line']) ? $previousFile . ':' . $issue['line'] : (string) ($issue['location'] ?? '');
+                $rule = isset($issue['rule']) && $issue['rule'] !== ($cluster['ruleIdentifier'] ?? null) ? (string) $issue['rule'] : null;
+                $lines[] = $this->issueLine($location, $rule, (string) $issue['message'], $previousFile);
+            }
+
+            if (isset($cluster['additionalIssuesOmitted'])) {
+                $lines[] = sprintf('  … %d more messages, see the line numbers', $cluster['additionalIssuesOmitted']);
+            }
+
+            if (isset($cluster['affectedFiles'])) {
+                $lines[] = '  all: ' . implode(' ', $cluster['affectedFiles']);
+            }
+        }
+
+        if (isset($root['omittedFiles'], $root['nextStep'])) {
+            $lines[] = 'omitted: ' . implode(' ', array_map(static fn (array $entry): string => sprintf('%s(%d)', $entry['file'], $entry['issues']), $root['omittedFiles']));
+            $lines[] = $root['nextStep'];
         }
 
         foreach ($root['notices'] ?? [] as $notice) {
             $subject = isset($notice['subject']) ? sprintf(' subject=%s', self::word($notice['subject'])) : '';
             $line = sprintf('notice[%s] advisory%s title=%s msg=%s', self::word($notice['id']), $subject, SingleLine::quote($notice['title']), SingleLine::quote($notice['message']));
             if ($notice['refs'] !== []) {
-                $line .= ' refs=' . json_encode($notice['refs'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+                $line .= ' refs=' . json_encode($notice['refs'], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_SLASHES);
             }
             $lines[] = $line;
         }
 
-        return implode("\n", $lines) . "\n";
+        // Every entry is one line. A line break inside a text from outside would start an entry of its own.
+        return implode("\n", array_map(SingleLine::flatten(...), $lines)) . "\n";
+    }
+
+    /**
+     * Prints the path only when it changes, `:12` belongs to the file above.
+     */
+    private function issueLine(?string $location, ?string $rule, string $message, ?string &$previousFile): string
+    {
+        $prefix = '';
+        if ($location !== null && $location !== '') {
+            $position = (int) strrpos($location, ':');
+            $file = substr($location, 0, $position);
+            $prefix = $file === $previousFile ? substr($location, $position) . ' ' : $location . ' ';
+            $previousFile = $file;
+        }
+
+        return '  ' . $prefix . ($rule !== null ? '(' . $rule . ') ' : '') . $message;
     }
 
     /**

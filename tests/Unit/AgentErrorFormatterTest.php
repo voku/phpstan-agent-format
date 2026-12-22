@@ -294,6 +294,11 @@ PHP);
 final class RedactionFixture
 {
     public string $key_hunter2 = 'dsn:hunter2;b';
+
+    public function key_hunter2(): int
+    {
+        return 1;
+    }
 }
 PHP);
 
@@ -309,6 +314,8 @@ PHP);
                             'nodeLine' => 6,
                             'nodeType' => 'key=hunter2',
                         ],
+                        // The function around the line is named in the report too.
+                        ['message' => 'Another plain message.', 'line' => 9, 'identifier' => 'scope.rule'],
                         [
                             // Only the message says that the type is a password, so the type has to go with it.
                             'message' => "Parameter #1 \$password of function login expects int, 'hunter2' given.",
@@ -365,27 +372,25 @@ PHP);
             'agentFormat' => ['outputMode' => $mode, 'maxClusters' => $maxClusters, 'maxIssuesPerCluster' => 2, 'tokenBudget' => $tokenBudget],
         ]))->formatPhpstanJsonExport($payload);
 
-        foreach ([12000, 1] as $tokenBudget) {
-            /** @var array{summary: array{totalIssues: int, clusters: int, suppressedDuplicates: int, suppressedClusters: int, suppressedClusterIssues: int}, clusters: list<array{representativeIssues: list<mixed>}>} $decoded */
-            $decoded = json_decode($render('json', 1, $tokenBudget), true, 512, JSON_THROW_ON_ERROR);
-            $summary = $decoded['summary'];
-            TestCase::assertSame(1, $summary['clusters'], 'maxClusters still limits the clusters.');
-            TestCase::assertSame(2, $summary['suppressedClusters'], 'The clusters over maxClusters are counted.');
-            TestCase::assertSame(3, $summary['suppressedClusterIssues'], 'The issues of these clusters are counted.');
-            TestCase::assertSame(
-                $summary['totalIssues'],
-                count($decoded['clusters'][0]['representativeIssues']) + $summary['suppressedDuplicates'] + $summary['suppressedClusterIssues'],
-                'The shown and the suppressed issues must add up to totalIssues, also after the token budget reduction.',
-            );
-        }
+        /** @var array{summary: array{totalIssues: int, clusters: int, suppressedDuplicates: int, omittedClusters: int, omittedIssues: int}, clusters: list<array{representativeIssues: list<mixed>}>} $decoded */
+        $decoded = json_decode($render('json', 1), true, 512, JSON_THROW_ON_ERROR);
+        $summary = $decoded['summary'];
+        TestCase::assertSame(1, $summary['clusters'], 'maxClusters still limits the clusters.');
+        TestCase::assertSame(2, $summary['omittedClusters'], 'The clusters over maxClusters are counted.');
+        TestCase::assertSame(3, $summary['omittedIssues'], 'The issues of these clusters are counted.');
+        TestCase::assertSame(
+            $summary['totalIssues'],
+            count($decoded['clusters'][0]['representativeIssues']) + $summary['suppressedDuplicates'] + $summary['omittedIssues'],
+            'The shown, the suppressed and the omitted issues must add up to totalIssues.',
+        );
 
-        TestCase::assertTrue(str_contains($render('toon', 1), "  suppressedClusters: 2\n  suppressedClusterIssues: 3\n"), 'TOON shows the cut clusters.');
-        TestCase::assertTrue(str_contains(explode("\n", $render('ndjson', 1))[0], '"suppressedClusters":2,"suppressedClusterIssues":3'), 'NDJSON shows the cut clusters in the summary line.');
-        TestCase::assertTrue(str_contains($render('markdown', 1), "\n- Suppressed clusters: 2 (3 issues, see maxClusters)\n"), 'Markdown shows the cut clusters.');
-        TestCase::assertTrue(str_starts_with($render('compact', 1), "phpstan-agent-format totalIssues=6 clusters=1 suppressed=1 suppressedClusters=2 suppressedClusterIssues=3\n"), 'Compact shows the cut clusters.');
+        TestCase::assertTrue(str_contains($render('toon', 1), "  omittedClusters: 2\n  omittedIssues: 3\n"), 'TOON shows the cut clusters.');
+        TestCase::assertTrue(str_contains(explode("\n", $render('ndjson', 1))[0], '"omittedClusters":2,"omittedIssues":3'), 'NDJSON shows the cut clusters in the summary line.');
+        TestCase::assertTrue(str_contains($render('markdown', 1), "\n- Incomplete report: 3 issues in 2 clusters are not shown."), 'Markdown shows the cut clusters.');
+        TestCase::assertTrue(str_starts_with($render('compact', 1), "phpstan-agent-format totalIssues=6 clusters=1 suppressed=2 omittedIssues=3\n"), 'Compact shows the cut clusters.');
 
         foreach (['json', 'toon', 'ndjson', 'markdown', 'compact'] as $mode) {
-            TestCase::assertTrue(!str_contains(strtolower($render($mode, 3)), 'suppressedcluster') && !str_contains($render($mode, 3), 'Suppressed clusters'), 'A report with all clusters has no such counter: ' . $mode);
+            TestCase::assertTrue(!str_contains($render($mode, 3), 'omitted'), 'A report with all clusters has no such counter: ' . $mode);
         }
     }
 

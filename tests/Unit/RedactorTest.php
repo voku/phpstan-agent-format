@@ -8,6 +8,12 @@ use InvalidArgumentException;
 use Voku\PhpstanAgentFormat\Context\PhpSymbolScanner;
 use Voku\PhpstanAgentFormat\Context\Redactor;
 use Voku\PhpstanAgentFormat\Context\RelatedDefinitionExtractor;
+use Voku\PhpstanAgentFormat\Dto\AgentIssue;
+use Voku\PhpstanAgentFormat\Dto\CodeSnippet;
+use Voku\PhpstanAgentFormat\Dto\ContextTrace;
+use Voku\PhpstanAgentFormat\Dto\FileLocation;
+use Voku\PhpstanAgentFormat\Dto\FixHint;
+use Voku\PhpstanAgentFormat\Dto\RelatedDefinition;
 use Voku\PhpstanAgentFormat\Dto\SymbolContext;
 use Voku\PhpstanAgentFormat\Formatter\AgentErrorFormatter;
 use Voku\PhpstanAgentFormat\Tests\Support\TestCase;
@@ -22,7 +28,7 @@ final class RedactorTest
         self::assertPatternsWithDelimitersRedact();
         self::assertInvalidPatternsAreConfigurationErrors();
         self::assertRuntimeFailuresHideTheText();
-        self::assertDeclarationsAreRedactedBeforeAndAfterTheyAreCut();
+        self::assertDeclarationsAreRedactedBeforeTheyAreCut();
     }
 
     private static function assertDocumentedFormKeepsItsMeaning(): void
@@ -122,7 +128,7 @@ final class RedactorTest
         TestCase::assertSame([], $warnings, 'Redaction must not raise PHP warnings.');
     }
 
-    private static function assertDeclarationsAreRedactedBeforeAndAfterTheyAreCut(): void
+    private static function assertDeclarationsAreRedactedBeforeTheyAreCut(): void
     {
         $fixture = sys_get_temp_dir() . '/phpstan-agent-format-declaration-fixture-' . sha1((string) microtime(true)) . '.php';
         file_put_contents($fixture, <<<'PHP'
@@ -134,34 +140,57 @@ final class DeclarationFixture
     public string $brace = 'key=ab{cd'; public string $other = 'visible';
     public function split(string $by = ';', string $key = 'key=1'): void {}
     public function join(string $by = ';', string $password = ''): void {}
+    public string $long = 'LONGkey=abcdefghijklmnopqrstuvwxyz';
 }
 PHP);
+        file_put_contents($fixture, str_replace('LONG', str_repeat('x', 360), (string) file_get_contents($fixture)));
 
         try {
             $context = new SymbolContext('DeclarationFixture', null, 'dsn', null, null, null, null, null);
             foreach ([
-                // The cut form ends inside of the secret, so this pattern matches only before the cut.
-                [["'key=[^']+'"], 'public string $dsn = [REDACTED];'],
-                // This pattern needs the end of the cut form, also if another one has matched before.
+                // The semicolon inside of the secret is not the end of the declaration.
+                [["'key=[^']+'"], 'public string $dsn = [REDACTED]'],
+                // This pattern needs the end of the declaration, which is not printed.
                 [['key=1', 'dsn = .+;$'], 'public string $[REDACTED]'],
             ] as [$patterns, $expected]) {
-                $definition = (new RelatedDefinitionExtractor(new PhpSymbolScanner(), new Redactor($patterns)))->extract($fixture, 5, $context);
-                TestCase::assertSame([$expected], $definition?->snippet, 'The declaration must be redacted before and after it is cut.');
+                $definition = self::definition($patterns, $fixture, 5, $context);
+                TestCase::assertSame([$expected], $definition?->snippet, 'The declaration must be redacted before it is cut.');
             }
 
             $context = new SymbolContext('DeclarationFixture', null, 'brace', null, null, null, null, null);
-            $definition = (new RelatedDefinitionExtractor(new PhpSymbolScanner(), new Redactor(["key=[^']+"])))->extract($fixture, 6, $context);
-            TestCase::assertSame(["public string \$brace = '[REDACTED]';"], $definition?->snippet, 'A brace inside of the secret must not take the next declaration along.');
+            $definition = self::definition(["key=[^']+"], $fixture, 6, $context);
+            TestCase::assertSame(["public string \$brace = '[REDACTED]'"], $definition?->snippet, 'A brace inside of the secret must not take the next declaration along.');
 
             $context = new SymbolContext('DeclarationFixture', 'split', null, null, null, null, null, null);
-            $definition = (new RelatedDefinitionExtractor(new PhpSymbolScanner(), new Redactor(["key=[^']+"])))->extract($fixture, 7, $context);
-            TestCase::assertSame(["public function split(string \$by = ';', string \$key = '[REDACTED]'): void {"], $definition?->snippet, 'A semicolon before the brace is not the end of a method.');
+            $definition = self::definition(["key=[^']+"], $fixture, 7, $context);
+            TestCase::assertSame(["public function split(string \$by = ';', string \$key = '[REDACTED]'): void"], $definition?->snippet, 'A semicolon before the brace is not the end of a method.');
 
             $context = new SymbolContext('DeclarationFixture', 'join', null, null, null, null, null, null);
-            $definition = (new RelatedDefinitionExtractor(new PhpSymbolScanner(), new Redactor(['(?i)password\s*=\s*.+'])))->extract($fixture, 8, $context);
+            $definition = self::definition(['(?i)password\s*=\s*.+'], $fixture, 8, $context);
             TestCase::assertSame(["public function join(string \$by = ';', string \$[REDACTED]"], $definition?->snippet, 'A semicolon before a redacted brace is not the end of a method.');
+
+            $context = new SymbolContext('DeclarationFixture', null, 'long', null, null, null, null, null);
+            $definition = self::definition(["key=[^']+'"], $fixture, 9, $context);
+            TestCase::assertSame(["public string \$long = '" . str_repeat('x', 360) . '[REDACTED]'], $definition?->snippet, 'The length limit must not leave the first part of a secret.');
         } finally {
             unlink($fixture);
         }
+    }
+
+    /**
+     * @param list<string> $patterns
+     */
+    private static function definition(array $patterns, string $file, int $line, SymbolContext $context): ?RelatedDefinition
+    {
+        return (new RelatedDefinitionExtractor(new PhpSymbolScanner(), new Redactor($patterns)))->extract(new AgentIssue(
+            id: 'i1',
+            message: 'Broken.',
+            ruleIdentifier: null,
+            location: new FileLocation($file, $line),
+            symbolContext: $context,
+            snippet: new CodeSnippet($line, $line, []),
+            contextTrace: new ContextTrace([]),
+            fixHint: new FixHint('root', 'repair'),
+        ));
     }
 }

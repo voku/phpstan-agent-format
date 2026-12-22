@@ -212,7 +212,7 @@ Useful options include:
 - `snippetLinesAfter` — adds a configurable amount of source context after the reported line.
 - `includeDocblock` — includes nearby docblocks when that extra type/context information is useful.
 - `includeRelatedDefinition` — attaches the related class, method, or function definition when available.
-- `tokenBudget` — sets a target for the report size, so large outputs are reduced deterministically; the summaries and one issue per cluster always stay.
+- `tokenBudget` — limits the report size, so large outputs are reduced deterministically; what is left out is counted and listed by file.
 - `redactPatterns` — removes secrets or sensitive values from messages, types, snippets and other texts with regular-expression based redaction.
 
 ## 🔄 Also useful for existing JSON exports

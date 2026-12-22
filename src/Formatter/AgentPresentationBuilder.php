@@ -9,6 +9,7 @@ use PHPStan\Command\AnalysisResult;
 use Voku\PhpstanAgentFormat\Budget\TokenBudgetReducer;
 use Voku\PhpstanAgentFormat\Cluster\IssueClusterer;
 use Voku\PhpstanAgentFormat\Config\AgentFormatConfig;
+use Voku\PhpstanAgentFormat\Context\IssueContextEnricher;
 use Voku\PhpstanAgentFormat\Dto\Notice;
 use Voku\PhpstanAgentFormat\Dto\PresentationResult;
 use Voku\PhpstanAgentFormat\Dto\TokenStats;
@@ -18,12 +19,14 @@ use Voku\PhpstanAgentFormat\Normalizer\IssueNormalizer;
 final readonly class AgentPresentationBuilder
 {
     public const TOOL_NAME = 'phpstan-agent-format';
+    private const UNKNOWN_VERSION = 'unknown';
 
     public function __construct(
         private AgentFormatConfig $config,
         private IssueNormalizer $issueNormalizer,
         private IssueClusterer $issueClusterer,
         private TokenBudgetReducer $tokenBudgetReducer,
+        private IssueContextEnricher $contextEnricher,
     ) {
     }
 
@@ -58,15 +61,13 @@ final readonly class AgentPresentationBuilder
      */
     private function buildFromNormalizedIssues(array $issues, array $notices): PresentationResult
     {
-        $clusters = $this->issueClusterer->cluster($issues);
+        $allClusters = $this->issueClusterer->cluster($issues);
+        $clusters = array_map($this->contextEnricher->enrich(...), array_slice($allClusters, 0, $this->config->maxClusters));
 
         $suppressedDuplicates = 0;
-        $clusteredIssues = 0;
         foreach ($clusters as $cluster) {
             $suppressedDuplicates += $cluster->suppressedDuplicateCount;
-            $clusteredIssues += count($cluster->representativeIssues) + $cluster->suppressedDuplicateCount;
         }
-        $suppressedClusterIssues = count($issues) - $clusteredIssues;
 
         $presentation = new PresentationResult(
             tool: self::TOOL_NAME,
@@ -76,8 +77,7 @@ final readonly class AgentPresentationBuilder
             clusters: $clusters,
             tokenStats: new TokenStats(0, $this->config->tokenBudget, false),
             notices: $notices,
-            suppressedClusters: $suppressedClusterIssues > 0 ? count($this->issueClusterer->allClusters($issues)) - count($clusters) : 0,
-            suppressedClusterIssues: $suppressedClusterIssues,
+            omittedClusters: array_slice($allClusters, $this->config->maxClusters),
         );
 
         return $this->tokenBudgetReducer->reduce($presentation);
@@ -85,13 +85,14 @@ final readonly class AgentPresentationBuilder
 
     private function phpstanVersion(): string
     {
-        if (class_exists(InstalledVersions::class) && InstalledVersions::isInstalled('phpstan/phpstan')) {
-            $version = InstalledVersions::getPrettyVersion('phpstan/phpstan');
-            if (is_string($version) && $version !== '') {
+        // Not getPrettyVersion(): inside PHPStan it answers for the PHAR, which has no version, before the project.
+        foreach (InstalledVersions::getAllRawData() as $installed) {
+            $version = $installed['versions']['phpstan/phpstan']['pretty_version'] ?? null;
+            if ($version !== null) {
                 return $version;
             }
         }
 
-        return '2.1.x';
+        return self::UNKNOWN_VERSION;
     }
 }

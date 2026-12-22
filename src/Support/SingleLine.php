@@ -23,6 +23,14 @@ final class SingleLine
     }
 
     /**
+     * Like flatten(), but keeps tabs: they are the indentation of source code.
+     */
+    public static function flattenCode(string $line): string
+    {
+        return implode("\t", array_map(self::flatten(...), explode("\t", $line)));
+    }
+
+    /**
      * Double-quoted, with the escapes of a JSON string.
      */
     public static function quote(string $text): string

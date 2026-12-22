@@ -92,7 +92,7 @@ final class PhpstanCliFixtureMatrixTest
             $nullCoalesceIssue = $issuesByMessage['Variable $value on left side of ?? always exists and is not nullable.'] ?? null;
             TestCase::assertTrue(is_array($nullCoalesceIssue), 'Null-coalesce fixture should be present.');
             /** @var array{message: string, symbolContext: array{methodName: ?string, functionName: ?string, expectedType: ?string, inferredType: ?string}, rootCauseSummary: string} $nullCoalesceIssue */
-            TestCase::assertSame('nullable-propagation', $kindsByMessage[$nullCoalesceIssue['message']], 'Null-coalesce identifiers should remain in the nullable cluster family.');
+            TestCase::assertSame('redundant-condition', $kindsByMessage[$nullCoalesceIssue['message']], 'A ?? that never triggers is a dead check. Advice to narrow null would send the agent the wrong way.');
         } finally {
             if (is_file($configPath)) {
                 unlink($configPath);

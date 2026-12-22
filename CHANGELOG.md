@@ -7,24 +7,42 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+The report is reworked around one question: what does an agent need to fix the cause of these errors? Programs that read JSON or NDJSON keep their fields. The layout of TOON, markdown and compact text changes.
+
 ### Added
 
-- `summary.suppressedClusters` and `summary.suppressedClusterIssues` say how many clusters `maxClusters` cut from the report, and how many issues they contain. They appear in every output mode, and only when clusters were cut.
+- Omitted issues are reported. A report that hits `maxClusters` or `tokenBudget` now has `summary.omittedClusters`, `summary.omittedIssues`, `summary.omittedFiles`, an `omittedFiles` list and a `nextStep`. Before, the remaining issues disappeared without a trace.
+- `issueCount`, `additionalIssues` and `additionalIssuesOmitted` per cluster: distinct messages beyond `maxIssuesPerCluster` are listed or counted instead of being called duplicates.
+- Cluster kinds `untyped-mixed-value`, `redundant-condition`, `unknown-class` and `syntax-error` with their own repair hints.
+- `includeRelatedDefinition` finds declarations in other files, for example the signature of the called method, also when it comes from a trait or parent class. `relatedDefinition.relation` tells whether it is the `target` of the message or only the `enclosing` declaration.
+- `scope` (function and line range around the issue) and the PHPStan `tip` per issue.
 
 ### Changed
 
-- `redactPatterns` now also covers issue messages, PHPStan tips, context trace summaries, expected and inferred types, and symbol names. Before, a message could show the secret that was redacted in the snippet beside it. File paths, rule identifiers and ids are not rewritten. Reports in which no pattern matches stay the same.
+- TOON, markdown and compact text are a lean projection of the report: relative paths, no empty fields, each repair hint once in `repairGuide`, no repeated snippets, tips or paths. Markdown now contains code and tips, compact text contains the messages with file and line.
+- Clusters follow the likely cause: the same message about one symbol is grouped across files, `mixed` errors are grouped per function or with the undefined method that causes them, all users of an unknown class are one cluster.
+- Clusters are sorted by importance: blocking problems first, then the clusters with the most issues.
+- `clusterId` no longer depends on line numbers. All ids change once with this release.
+- `tokenBudget` is measured on the serialized report and is a limit now. Before, reports could exceed it by half.
+- `nullCoalesce.*`, `isset.*`, `empty.*` and "always true/false" errors are `redundant-condition` instead of `nullable-propagation`: there is no null to handle.
+- The hint for unspecific errors no longer claims a cause and refers to the PHPStan message.
+- `redactPatterns` now also covers issue messages, PHPStan tips, context trace summaries, expected and inferred types, symbol names and `scope`. Before, a message could show the secret that was redacted in the snippet beside it. File paths, rule identifiers and ids are not rewritten. Reports in which no pattern matches stay the same.
 - An invalid pattern in `redactPatterns` is now a configuration error, also on green runs. Before, it was skipped with a PHP warning and the report was written without it. `redactPatterns` that is not a list of strings, which only the PHP API lets through, is an error too.
 
 ### Fixed
 
+- Errors in traits point to the file of the trait and show its code. Before, they named the file of the class that uses the trait, with a line number of the trait.
+- `phpstanVersion` reports the installed version instead of `2.1.x`.
+- Hints are derived from the identifier and the types. A method name that contains "null" no longer makes an error a nullability problem.
+- Symbols and types are extracted correctly from more messages (constructors, closures, generic classes, `Cannot … on mixed`).
+- Tips no longer advise agents to disable `treatPhpDocTypesAsCertain`.
+- Source files that are not UTF-8, tips with certain Unicode characters and attributes with `INF` or `NAN` no longer stop the report with a `JsonException`. Bytes that are not UTF-8 are replaced.
+- `relatedDefinition` compares full class names, so it cannot show a class with the same short name from another namespace.
 - `redactPatterns`: patterns with delimiters, such as `/api_key=\S+/i` or `~token=\S+~i`, silently redacted nothing. They are now applied with and without the delimiters. A pattern that is meant literally but looks like that, such as `#[0-9]+#`, can redact more than before; write `\#[0-9]+#` to avoid it.
 - `redactPatterns`: a pattern with an escaped slash, such as `path\/key=\S+`, was rejected as invalid.
 - `redactPatterns`: if a pattern fails on a text, for example because of PCRE's backtrack limit, the text is replaced by a marker. Before, it was printed unredacted. The same marker replaces a text in which a pattern such as `key=.{3}` cut a UTF-8 character; before, such a text ended the run without a report.
 - `relatedDefinition`: a secret that contains `;` or `{` is redacted before the declaration is cut there, so its first part no longer stays visible.
-- A PHPStan tip with a character such as `Å`, or one that starts with `„` or `…`, no longer ends the run with "Malformed UTF-8 characters" and without a report.
 - Markdown and compact output: line breaks and quotes in messages, titles, refs, rule identifiers and file names can no longer add lines or fields to the report. Quotes and backslashes in quoted compact values are escaped now.
-- README: the order of the token budget reduction steps, and that a report can still be over the budget after the last step.
 
 ## [0.4.1] - 2026-12-18
 

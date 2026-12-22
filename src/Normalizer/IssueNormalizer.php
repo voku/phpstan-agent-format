@@ -6,45 +6,51 @@ namespace Voku\PhpstanAgentFormat\Normalizer;
 
 use PHPStan\Command\AnalysisResult;
 use ReflectionMethod;
+use Voku\PhpstanAgentFormat\Classification\IssueClassifier;
+use Voku\PhpstanAgentFormat\Config\AgentFormatConfig;
 use Voku\PhpstanAgentFormat\Context\ContextExtractor;
 use Voku\PhpstanAgentFormat\Context\ContextTraceBuilder;
-use Voku\PhpstanAgentFormat\Context\DocblockExtractor;
-use Voku\PhpstanAgentFormat\Context\RelatedDefinitionExtractor;
-use Voku\PhpstanAgentFormat\Config\AgentFormatConfig;
+use Voku\PhpstanAgentFormat\Context\EnclosingScopeLocator;
 use Voku\PhpstanAgentFormat\Dto\AgentIssue;
 use Voku\PhpstanAgentFormat\Dto\FileLocation;
-use Voku\PhpstanAgentFormat\Dto\FixHint;
 use Voku\PhpstanAgentFormat\Dto\SymbolContext;
 use Voku\PhpstanAgentFormat\Support\MetadataNormalizer;
 use Voku\PhpstanAgentFormat\Support\PhpstanTipHints;
+use Voku\PhpstanAgentFormat\Support\TypeStrings;
 
 final readonly class IssueNormalizer
 {
     /**
-     * @var array<string, 1|2>
+     * Patterns that name the type of the offending value. They are anchored at the end of the message because literal
+     * types can contain dots, commas and quotes.
+     *
+     * @var list<string>
      */
-    private const INFERRED_TYPE_PATTERNS = [
-        '/should return\s+(.+?)\s+but returns\s+(.+?)(?:\.|$)/i' => 2,
-        '/cannot call method [A-Za-z_][A-Za-z0-9_]*\(\) on\s+(.+?)(?:\.|$)/i' => 1,
-        '/cannot access property \$[A-Za-z_][A-Za-z0-9_]* on\s+(.+?)(?:\.|$)/i' => 1,
-        '/offset\s+.+?\s+does not exist on\s+(.+?)(?:\.|$)/i' => 1,
-        '/does not accept(?: default value of type| value of type)?\s+(.+?)(?:\.|$)/i' => 1,
-        '/with type\s+(.+?)\s+is not subtype of(?: native)? type\s+.+?(?:\.|$)/i' => 1,
+    private const TYPE_PATTERNS = [
+        '/\bshould return (?<expected>.+?) but returns (?<inferred>.+?)\.?$/is',
+        '/^(?:static )?property [^\s(]+ \((?<expected>.+)\) does not accept (?:default value of type |value of type )?(?<inferred>.+?)\.?$/is',
+        '/\bcannot call (?:static )?method [A-Za-z_]\w*\(\) on (?<inferred>.+?)\.?$/is',
+        '/\bcannot access (?:static )?property \$[A-Za-z_]\w* on (?<inferred>.+?)\.?$/is',
+        '/\bcannot access (?:an )?offset\b.*? on (?<inferred>.+?)\.?$/is',
+        '/\boffset .+? (?:does|might) not exist on (?<inferred>.+?)\.?$/is',
+        '/\binvalid array key type (?<inferred>.+?)\.?$/is',
+        '/^cannot cast (?<inferred>.+) to [\w-]+\.?$/is',
+        '/^argument of an invalid type (?<inferred>.+) supplied for foreach\b/is',
+        '/^part .+ \((?<inferred>.+)\) of encapsed string\b/is',
+        '/^unary operation ".+?" on (?<inferred>.+) results in an error\.?$/is',
+        '/\bdoes not accept(?: default value of type| value of type)? (?<inferred>.+?)\.?$/is',
+        '/\bwith type (?<inferred>.+?) is not subtype of (?:native )?type .+?\.?$/is',
     ];
 
-    /**
-     * @var array<string, 1>
-     */
-    private const EXPECTED_TYPE_PATTERNS = [
-        '/should return\s+(.+?)\s+but returns\s+.+?(?:\.|$)/i' => 1,
-    ];
+    /** Words that follow "function" or "class" in PHPStan messages without being a symbol. PHPStan writes them in lower case. */
+    private const NOT_A_SYMBOL = ['should', 'has', 'is', 'of', 'with', 'in', 'on', 'to', 'that', 'does', 'constructor', 'name', 'string'];
 
     public function __construct(
         private ContextExtractor $contextExtractor,
         private ContextTraceBuilder $traceBuilder,
         private ?AgentFormatConfig $config = null,
-        private ?DocblockExtractor $docblockExtractor = null,
-        private ?RelatedDefinitionExtractor $relatedDefinitionExtractor = null,
+        private IssueClassifier $classifier = new IssueClassifier(),
+        private EnclosingScopeLocator $scopeLocator = new EnclosingScopeLocator(),
     ) {
     }
 
@@ -75,6 +81,8 @@ final readonly class IssueNormalizer
             $file = $this->getString($error, 'getFile', 'unknown.php');
             $filePath = $this->getNullableString($error, 'getFilePath') ?? $file;
             $traitFilePath = $this->getNullableString($error, 'getTraitFilePath');
+            // Inside a trait getFilePath() names the using class, but the line and the code to change are in the trait.
+            $sourcePath = $traitFilePath ?? $filePath;
             $line = max(1, $this->getInt($error, 'getLine', 1));
             $nodeLine = $this->getNullableInt($error, 'getNodeLine');
             $nodeType = $this->getNullableString($error, 'getNodeType');
@@ -91,14 +99,11 @@ final readonly class IssueNormalizer
             });
             $fixable = $this->getBool($error, 'isFixable');
 
-            $location = new FileLocation($filePath, $line);
-            $nodeLocation = $nodeLine !== null && $nodeLine !== $line ? new FileLocation($filePath, $this->normalizeLineNumber($nodeLine)) : null;
-            $traitLocation = $traitFilePath !== null && $nodeLine !== null ? new FileLocation($traitFilePath, $this->normalizeLineNumber($nodeLine)) : null;
+            $location = new FileLocation($sourcePath, $line);
+            $nodeLocation = $nodeLine !== null && $nodeLine !== $line ? new FileLocation($sourcePath, max(1, $nodeLine)) : null;
+            $traitUserFile = $traitFilePath !== null && $traitFilePath !== $filePath ? $filePath : null;
             $symbolContext = $this->extractSymbolContext($message, $ruleIdentifier, $tip, $metadata);
-            $snippet = $this->contextExtractor->extractSnippet($filePath, $line);
-            $fixHint = $this->createFixHint($message, $ruleIdentifier);
-            $docblock = $this->config?->includeDocblock === true ? $this->docblockExtractor?->extract($filePath, $line) : null;
-            $relatedDefinition = $this->config?->includeRelatedDefinition === true ? $this->relatedDefinitionExtractor?->extract($filePath, $line, $symbolContext) : null;
+            $kind = $this->classifier->classify($ruleIdentifier, $message, $symbolContext->expectedType, $symbolContext->inferredType);
 
             $issues[] = new AgentIssue(
                 id: $this->issueId($file, $line, $message, $index),
@@ -106,41 +111,41 @@ final readonly class IssueNormalizer
                 ruleIdentifier: $ruleIdentifier,
                 location: $location,
                 symbolContext: $symbolContext,
-                snippet: $snippet,
-                contextTrace: $this->traceBuilder->build($location, $symbolContext, $ruleIdentifier, $message, $nodeLocation, $nodeType, $traitLocation, $tip),
-                fixHint: $fixHint,
-                secondaryLocations: $this->extractSecondaryLocations($location, $nodeLocation, $traitLocation),
+                snippet: $this->contextExtractor->extractSnippet($sourcePath, $line),
+                contextTrace: $this->traceBuilder->build($location, $symbolContext, $ruleIdentifier, $kind, $nodeLocation, $nodeType, $traitUserFile, $tip),
+                fixHint: $this->classifier->hint($kind),
+                secondaryLocations: $nodeLocation !== null ? [$nodeLocation] : [],
                 fixable: $fixable,
                 exposeDocblock: $this->config?->includeDocblock === true,
-                docblock: $docblock,
                 exposeRelatedDefinition: $this->config?->includeRelatedDefinition === true,
-                relatedDefinition: $relatedDefinition,
+                tip: $tip !== null ? PhpstanTipHints::plainText($tip) : null,
+                scope: $this->scopeLocator->locate($sourcePath, $line)?->map($redactor->redact(...)),
             );
         }
 
         foreach ($notFileSpecificErrors as $index => $error) {
             $message = $redactor->redact(is_string($error) ? $error : $this->getString($error, 'getMessage', 'General PHPStan error.'));
             $ruleIdentifier = is_string($error) ? null : $this->getNullableString($error, 'getIdentifier');
-            $location = new FileLocation('unknown.php', 1);
+            $location = FileLocation::none();
             $symbolContext = $this->extractSymbolContext($message, $ruleIdentifier);
+            $kind = $this->classifier->classify($ruleIdentifier, $message, $symbolContext->expectedType, $symbolContext->inferredType);
 
             $issues[] = new AgentIssue(
-                id: $this->issueId('unknown.php', 1, $message, $index + 10000),
+                id: $this->issueId(FileLocation::NO_FILE, 1, $message, $index + 10000),
                 message: $message,
                 ruleIdentifier: $ruleIdentifier,
                 location: $location,
                 symbolContext: $symbolContext,
-                snippet: $this->contextExtractor->extractSnippet('unknown.php', 1),
-                contextTrace: $this->traceBuilder->build($location, $symbolContext, $ruleIdentifier, $message),
-                fixHint: $this->createFixHint($message, $ruleIdentifier),
+                snippet: $this->contextExtractor->extractSnippet(FileLocation::NO_FILE, 1),
+                contextTrace: $this->traceBuilder->build($location, $symbolContext, $ruleIdentifier, $kind),
+                fixHint: $this->classifier->hint($kind),
                 exposeDocblock: $this->config?->includeDocblock === true,
-                docblock: null,
                 exposeRelatedDefinition: $this->config?->includeRelatedDefinition === true,
-                relatedDefinition: null,
             );
         }
 
-        usort($issues, static fn (AgentIssue $a, AgentIssue $b): int => $a->id <=> $b->id);
+        usort($issues, static fn (AgentIssue $a, AgentIssue $b): int =>
+            [$a->location->file, $a->location->line, $a->message, $a->id] <=> [$b->location->file, $b->location->line, $b->message, $b->id]);
 
         return $issues;
     }
@@ -154,10 +159,10 @@ final readonly class IssueNormalizer
         $method = $this->extractMethodName($message);
         $function = $this->extractFunctionName($message);
         $parameter = $this->extractParameterName($message);
-        $expectedAndInferredTypes = $this->extractExpectedAndInferredTypes($message);
+        [$expectedType, $inferredType] = $this->extractTypes($message);
         $metadataSymbolContext = $this->extractMetadataSymbolContext($metadata);
 
-        $class = $metadataSymbolContext['className'] ?? $class ?? $this->extractClassName($message);
+        $class = $metadataSymbolContext['className'] ?? $this->extractMissingClass($message, $ruleIdentifier) ?? $class ?? $this->extractClassName($message);
         $property = $metadataSymbolContext['propertyName'] ?? $property;
         $method = $metadataSymbolContext['methodName'] ?? $method;
         $function = $metadataSymbolContext['functionName'] ?? $function;
@@ -169,9 +174,9 @@ final readonly class IssueNormalizer
             propertyName: $property,
             functionName: $function,
             parameterName: $parameter,
-            expectedType: $metadataSymbolContext['expectedType'] ?? $this->extractExpectedType($message, $expectedAndInferredTypes),
-            inferredType: $metadataSymbolContext['inferredType'] ?? $this->extractInferredType($message, $expectedAndInferredTypes),
-            typeOrigin: $metadataSymbolContext['typeOrigin'] ?? $this->extractTypeOrigin($ruleIdentifier, $tip),
+            expectedType: $metadataSymbolContext['expectedType'] ?? $expectedType,
+            inferredType: $metadataSymbolContext['inferredType'] ?? $inferredType,
+            typeOrigin: $metadataSymbolContext['typeOrigin'] ?? $this->extractTypeOrigin($tip),
         );
     }
 
@@ -253,13 +258,33 @@ final readonly class IssueNormalizer
         return [null, null];
     }
 
-    private function extractClassName(string $message): ?string
+    /**
+     * For unknown classes the missing one matters, not the class that uses it.
+     */
+    private function extractMissingClass(string $message, ?string $ruleIdentifier): ?string
     {
-        if (preg_match('/(?:class|trait)\s+([\\\\\w]+)/i', $message, $match) === 1) {
+        if (preg_match('/\bunknown (?:class|interface|trait|enum)\s+([\\\\\w]+)/i', $message, $match) === 1) {
             return $match[1];
         }
 
-        if (preg_match('/(?:method|property)\s+([\\\\\w]+)::/i', $message, $match) === 1) {
+        if ($ruleIdentifier === 'class.notFound' && preg_match('/\binvalid (?:return )?type\s+([\\\\\w]+)/i', $message, $match) === 1) {
+            return $match[1];
+        }
+
+        return null;
+    }
+
+    private function extractClassName(string $message): ?string
+    {
+        // The lookbehind skips parameter names ("$class of method") and compound words ("object_or_class").
+        if (
+            preg_match('/(?<![$\w-])(?:class|trait|interface|enum)\s+([\\\\\w]+)/i', $message, $match) === 1
+            && !in_array($match[1], self::NOT_A_SYMBOL, true)
+        ) {
+            return $match[1];
+        }
+
+        if (preg_match('/(?:method|property|constant)\s+([\\\\\w]+)(?:<[^()]*>)?::/i', $message, $match) === 1) {
             return $match[1];
         }
 
@@ -268,12 +293,16 @@ final readonly class IssueNormalizer
 
     private function extractMethodName(string $message): ?string
     {
-        if (preg_match('/cannot call method\s+([A-Za-z_][A-Za-z0-9_]*)\(\)/i', $message, $match) === 1) {
+        if (preg_match('/cannot call (?:static )?method\s+([A-Za-z_][A-Za-z0-9_]*)\(\)/i', $message, $match) === 1) {
             return $match[1];
         }
 
-        if (preg_match('/(?:static\s+)?method\s+([\\\\\w]+::[A-Za-z_][A-Za-z0-9_]*)\(\)/i', $message, $match) === 1) {
-            return $match[1];
+        if (preg_match('/(?<![$\w-])class\s+([\\\\\w]+) constructor\b/i', $message, $match) === 1) {
+            return $match[1] . '::__construct';
+        }
+
+        if (preg_match('/(?:static\s+)?method\s+([\\\\\w]+)(?:<[^()]*>)?::([A-Za-z_][A-Za-z0-9_]*)\(\)/i', $message, $match) === 1) {
+            return $match[1] . '::' . $match[2];
         }
 
         return null;
@@ -281,7 +310,10 @@ final readonly class IssueNormalizer
 
     private function extractFunctionName(string $message): ?string
     {
-        if (preg_match('/function\s+([\\\\\w]+)(?:\(\))?/i', $message, $match) === 1) {
+        if (
+            preg_match('/(?<![$\w-])(?<!anonymous )(?<!arrow )function\s+([\\\\\w]+)(\(\))?/i', $message, $match) === 1
+            && (isset($match[2]) || !in_array($match[1], self::NOT_A_SYMBOL, true))
+        ) {
             return $match[1];
         }
 
@@ -304,26 +336,31 @@ final readonly class IssueNormalizer
     }
 
     /**
-     * @param array{0: string, 1: string}|null $expectedAndInferredTypes
+     * @return array{0: ?string, 1: ?string} expected and inferred type
      */
-    private function extractExpectedType(string $message, ?array $expectedAndInferredTypes = null): ?string
+    private function extractTypes(string $message): array
     {
-        if ($expectedAndInferredTypes !== null) {
-            return $expectedAndInferredTypes[0];
-        }
-
-        foreach (self::EXPECTED_TYPE_PATTERNS as $pattern => $index) {
-            if (preg_match($pattern, $message, $match) !== 1) {
-                continue;
-            }
-
-            $type = $this->normalizeExpectedTypeCandidate($match[$index]);
-            if ($type !== '') {
-                return $type;
+        if (preg_match('/\bexpects\s+(.+)\s+given(?:\.|$)/is', $message, $match) === 1) {
+            $pair = $this->splitTopLevelTypePair(trim($match[1]));
+            if ($pair !== null) {
+                return [$this->normalizeExpectedTypeCandidate($pair[0]), $pair[1]];
             }
         }
 
-        return null;
+        if (preg_match('/^binary operation ".+?" between (.+) and (.+) results in an error\.?$/is', $message, $match) === 1) {
+            // Either operand can be the culprit; only a mixed operand identifies it without guessing.
+            return [null, TypeStrings::mentionsMixed($match[1] . '|' . $match[2]) ? 'mixed' : null];
+        }
+
+        foreach (self::TYPE_PATTERNS as $pattern) {
+            if (preg_match($pattern, $message, $match) === 1) {
+                $expected = trim($match['expected'] ?? '');
+
+                return [$expected !== '' ? $expected : null, trim($match['inferred'])];
+            }
+        }
+
+        return [null, null];
     }
 
     private function normalizeExpectedTypeCandidate(string $candidate): string
@@ -334,54 +371,6 @@ final readonly class IssueNormalizer
         }
 
         return $candidate;
-    }
-
-    /**
-     * @param array{0: string, 1: string}|null $expectedAndInferredTypes
-     */
-    private function extractInferredType(string $message, ?array $expectedAndInferredTypes = null): ?string
-    {
-        if ($expectedAndInferredTypes !== null) {
-            return $expectedAndInferredTypes[1];
-        }
-
-        foreach (self::INFERRED_TYPE_PATTERNS as $pattern => $index) {
-            if (preg_match($pattern, $message, $match) !== 1) {
-                continue;
-            }
-
-            if (!isset($match[$index])) {
-                continue;
-            }
-
-            $type = trim($match[$index]);
-            if ($type !== '') {
-                return $type;
-            }
-        }
-
-        return null;
-    }
-
-    /**
-     * @return array{0: string, 1: string}|null
-     */
-    private function extractExpectedAndInferredTypes(string $message): ?array
-    {
-        foreach ([
-            '/expects\s+(.+?)\s+given(?:\.|$)/i',
-        ] as $pattern) {
-            if (preg_match($pattern, $message, $match) !== 1) {
-                continue;
-            }
-
-            $pair = $this->splitTopLevelTypePair(trim($match[1]));
-            if ($pair !== null) {
-                return [$this->normalizeExpectedTypeCandidate($pair[0]), $pair[1]];
-            }
-        }
-
-        return null;
     }
 
     /**
@@ -442,107 +431,24 @@ final readonly class IssueNormalizer
         return null;
     }
 
-    private function extractTypeOrigin(?string $ruleIdentifier, ?string $tip): ?string
+    private function extractTypeOrigin(?string $tip): ?string
     {
         if ($tip === null) {
-            return $ruleIdentifier;
+            return null;
         }
 
         $normalizedTip = strtolower(PhpstanTipHints::stripFormatting($tip));
-        if (str_contains($normalizedTip, PhpstanTipHints::PHPDOC_TYPE_ORIGIN_FRAGMENT)) {
-            return 'phpdoc';
-        }
 
-        if (str_contains($normalizedTip, 'remembering and forgetting returned values')) {
-            return 'returned-value';
-        }
-
-        return $ruleIdentifier;
-    }
-
-    private function createFixHint(string $message, ?string $ruleIdentifier): FixHint
-    {
-        $kind = strtolower(($ruleIdentifier ?? '') . ' ' . $message);
-
-        if ($this->isGenericTemplateMismatch($message, $ruleIdentifier)) {
-            return new FixHint(
-                rootCauseSummary: 'Generic or template arguments drifted from the declared contract.',
-                repairStrategySummary: 'Align template arguments at the source or tighten the declaration that introduced the mismatch.',
-            );
-        }
-
-        if (str_contains($kind, 'null')) {
-            return new FixHint(
-                rootCauseSummary: 'Nullable value reaches a non-null expectation.',
-                repairStrategySummary: 'Constrain nullability earlier or widen the target type to accept null.',
-            );
-        }
-
-        if (str_contains($kind, 'type') && str_contains($kind, 'missing')) {
-            return new FixHint(
-                rootCauseSummary: 'A symbol is missing an explicit type declaration.',
-                repairStrategySummary: 'Add precise native/phpdoc type declarations on the reported symbol.',
-            );
-        }
-
-        if (
-            str_contains($kind, 'undefined')
-            || str_contains($kind, 'cannot call method')
-            || str_contains($kind, 'cannot access property')
-            || str_contains($kind, 'nonobject')
-        ) {
-            return new FixHint(
-                rootCauseSummary: 'The inferred type does not define the accessed member.',
-                repairStrategySummary: 'Correct the source type or guard before member access.',
-            );
-        }
-
-        if (str_contains($kind, 'offsetaccess') || str_contains($kind, 'offset ')) {
-            return new FixHint(
-                rootCauseSummary: 'The inferred container type does not define the accessed offset.',
-                repairStrategySummary: 'Validate the container shape earlier or guard before reading the offset.',
-            );
-        }
-
-        return new FixHint(
-            rootCauseSummary: 'Static-analysis rule violation detected.',
-            repairStrategySummary: 'Update code or type declarations so inferred and expected types align.',
-        );
+        return match (true) {
+            str_contains($normalizedTip, PhpstanTipHints::PHPDOC_TYPE_ORIGIN_FRAGMENT) => 'phpdoc',
+            str_contains($normalizedTip, 'remembering and forgetting returned values') => 'returned-value',
+            default => null,
+        };
     }
 
     private function issueId(string $file, int $line, string $message, int $index): string
     {
         return sha1($file . '|' . $line . '|' . $message . '|' . $index);
-    }
-
-    private function normalizeLineNumber(int $line): int
-    {
-        return max(1, $line);
-    }
-
-    /**
-     * @return list<FileLocation>
-     */
-    private function extractSecondaryLocations(FileLocation $primaryLocation, ?FileLocation ...$candidates): array
-    {
-        $secondaryLocations = [];
-        $seen = [$primaryLocation->file . ':' . $primaryLocation->line => true];
-
-        foreach ($candidates as $candidate) {
-            if ($candidate === null) {
-                continue;
-            }
-
-            $key = $candidate->file . ':' . $candidate->line;
-            if (isset($seen[$key])) {
-                continue;
-            }
-
-            $secondaryLocations[] = $candidate;
-            $seen[$key] = true;
-        }
-
-        return $secondaryLocations;
     }
 
     private function getString(object $object, string $method, string $default): string
@@ -633,20 +539,4 @@ final readonly class IssueNormalizer
 
         return is_array($value) ? MetadataNormalizer::normalize($value) : [];
     }
-
-    private function isGenericTemplateMismatch(string $message, ?string $ruleIdentifier): bool
-    {
-        $haystack = strtolower(($ruleIdentifier ?? '') . ' ' . $message);
-
-        if (str_contains($haystack, 'template')) {
-            return true;
-        }
-
-        if (!str_contains($haystack, 'given') && !str_contains($haystack, 'returns')) {
-            return false;
-        }
-
-        return preg_match('/[A-Za-z_\\\\][A-Za-z0-9_\\\\]*\s*<.+>/', $message) === 1;
-    }
-
 }

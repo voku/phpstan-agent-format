@@ -32,6 +32,9 @@ final class PhpstanJsonExportIngestor
                     continue;
                 }
 
+                // PHPStan labels errors inside traits "Trait.php (in context of class Foo)"; the line belongs to the trait.
+                $file = preg_replace('/ \(in context of [^()]+\)$/', '', $file) ?? $file;
+
                 $messages = $entry['messages'] ?? [];
                 if (!is_array($messages)) {
                     continue;
@@ -90,7 +93,7 @@ final class PhpstanJsonExportIngestor
         }
 
         $offset = 0;
-        $lines = preg_split('/\R/', $trimmed);
+        $lines = preg_split('/\r\n?|\n/', $trimmed);
         if ($lines === false) {
             return $trimmed;
         }

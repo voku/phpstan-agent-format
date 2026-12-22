@@ -4,188 +4,223 @@ declare(strict_types=1);
 
 namespace Voku\PhpstanAgentFormat\Cluster;
 
+use Voku\PhpstanAgentFormat\Classification\IssueClassifier;
+use Voku\PhpstanAgentFormat\Classification\IssueKind;
 use Voku\PhpstanAgentFormat\Config\AgentFormatConfig;
 use Voku\PhpstanAgentFormat\Dto\AgentIssue;
 use Voku\PhpstanAgentFormat\Dto\IssueCluster;
+use Voku\PhpstanAgentFormat\Support\ProjectPath;
 
+/**
+ * Groups issues that one change is likely to fix, ordered by what an agent should look at first.
+ *
+ * Cluster ids contain no line numbers, so an id survives unrelated edits and disappears when the cluster is fixed.
+ */
 final readonly class IssueClusterer
 {
-    /**
-     * PHPStan identifier families that are stable enough to use as clustering buckets
-     * before falling back to exact identifiers or message heuristics.
-     *
-     * @var array<string, string>
-     */
-    private const IDENTIFIER_FAMILY_GROUPS = [
-        'missingType' => 'missingType',
-        'ignore' => 'ignore',
-        'nullableType' => 'nullableType',
-        'nullCoalesce' => 'nullCoalesce',
-        'nullsafe' => 'nullsafe',
-        'offsetAccess' => 'offsetAccess',
+    /** Kinds for which the same message in several places means "one symbol to fix or replace". */
+    private const CROSS_FILE_KINDS = [
+        IssueKind::NULLABLE,
+        IssueKind::UNDEFINED_MEMBER,
+        IssueKind::GENERIC_DRIFT,
+        IssueKind::SHAPE_DRIFT,
+        IssueKind::OTHER,
     ];
 
-    public function __construct(private AgentFormatConfig $config)
-    {
+    /** PHPStan continues with `mixed` after these, so a mixed error on the same line disappears with them. */
+    private const CAUSES_MIXED = [IssueKind::UNDEFINED_MEMBER, IssueKind::UNKNOWN_CLASS];
+
+    /** The same rule in this many functions of one file is a systematic problem, not a list of separate ones. */
+    private const SYSTEMATIC_THRESHOLD = 5;
+
+    /** Keeps one huge cluster from filling the report. The rest is counted and listed by line. */
+    private const MAX_ADDITIONAL_ISSUES = 20;
+
+    public function __construct(
+        private AgentFormatConfig $config,
+        private IssueClassifier $classifier = new IssueClassifier(),
+        private ProjectPath $projectPath = new ProjectPath(),
+    ) {
     }
 
     /**
+     * Returns every cluster. Limiting the report is up to the caller, which must say what it left out.
+     *
      * @param list<AgentIssue> $issues
      * @return list<IssueCluster>
      */
     public function cluster(array $issues): array
     {
-        return array_slice($this->allClusters($issues), 0, $this->config->maxClusters);
-    }
-
-    /**
-     * The clusters before the cut to maxClusters.
-     *
-     * @param list<AgentIssue> $issues
-     * @return list<IssueCluster>
-     */
-    public function allClusters(array $issues): array
-    {
-        $groups = [];
-
+        $crossFileMessages = $this->crossFileMessages($issues);
+        $causesByLine = [];
         foreach ($issues as $issue) {
-            $kind = $this->detectKind($issue);
-            $symbol = $issue->symbolContext->methodName ?? $issue->symbolContext->propertyName ?? $issue->symbolContext->className ?? '_none';
-            $lineBucket = (int) floor($issue->location->line / 10);
-            $groupingIdentifier = $this->groupingIdentifier($issue->ruleIdentifier, $kind);
-            $key = implode('|', [
-                $kind,
-                $groupingIdentifier,
-                $symbol,
-                $issue->location->file,
-                (string) $lineBucket,
-                $this->groupingTypeOrigin($issue->symbolContext->typeOrigin),
-            ]);
-
-            $groups[$key][] = $issue;
+            if ($issue->hasFile() && in_array($this->classifier->classifyIssue($issue), self::CAUSES_MIXED, true)) {
+                $causesByLine[$issue->location->file . ':' . $issue->location->line] ??= $this->key($issue, $crossFileMessages);
+            }
         }
 
-        ksort($groups);
+        $groups = [];
+        foreach ($issues as $issue) {
+            $key = $this->classifier->classifyIssue($issue) === IssueKind::UNTYPED_MIXED
+                ? $causesByLine[$issue->location->file . ':' . $issue->location->line] ?? null
+                : null;
+            $groups[$key ?? $this->key($issue, $crossFileMessages)][] = $issue;
+        }
+
         $clusters = [];
-
-        foreach ($groups as $key => $group) {
-            usort($group, static fn (AgentIssue $a, AgentIssue $b): int => $a->id <=> $b->id);
-            $kind = $this->detectKind($group[0]);
-            $rep = array_slice($group, 0, $this->config->maxIssuesPerCluster);
-            $suppressed = max(0, count($group) - count($rep));
-            $affectedFiles = array_values(array_unique(array_map(
-                static fn (AgentIssue $issue): string => $issue->location->file . ':' . $issue->location->line,
-                $group
-            )));
-            sort($affectedFiles);
-
-            $clusters[] = new IssueCluster(
-                clusterId: substr(sha1($key), 0, 12),
-                kind: $kind,
-                ruleIdentifier: $group[0]->ruleIdentifier,
-                rootCauseSummary: $group[0]->fixHint->rootCauseSummary,
-                repairStrategySummary: $group[0]->fixHint->repairStrategySummary,
-                confidence: min(1.0, 0.55 + (count($group) * 0.05)),
-                affectedFiles: $affectedFiles,
-                representativeIssues: $rep,
-                suppressedDuplicateCount: $suppressed,
-            );
+        foreach ($this->mergeSystematicIssues($groups) as $key => $group) {
+            $clusters[] = $this->buildCluster($key, $group);
         }
 
-        usort(
-            $clusters,
-            static fn (IssueCluster $a, IssueCluster $b): int => [$b->suppressedDuplicateCount, $a->clusterId] <=> [$a->suppressedDuplicateCount, $b->clusterId]
-        );
+        usort($clusters, $this->compare(...));
 
         return $clusters;
     }
 
-    private function detectKind(AgentIssue $issue): string
+    /**
+     * @param array<string, non-empty-list<AgentIssue>> $groups
+     * @return array<string, non-empty-list<AgentIssue>>
+     */
+    private function mergeSystematicIssues(array $groups): array
     {
-        $identifierKind = $this->kindFromIdentifier($issue->ruleIdentifier);
-        if ($identifierKind !== null) {
-            return $identifierKind;
+        $singlesByRule = [];
+        foreach ($groups as $key => $group) {
+            $issue = $group[0];
+            $kind = $this->classifier->classifyIssue($issue);
+            if (count($group) === 1 && $issue->hasFile() && !in_array($kind, IssueKind::BLOCKING, true)) {
+                $file = $this->projectPath->relative($issue->location->file);
+                $singlesByRule[implode('|', ['systematic', $kind, $issue->ruleIdentifier ?? '_rule', $file])][$key] = $issue;
+            }
         }
 
-        if ($this->isGenericTemplateDrift($issue)) {
-            return 'generic-template-drift';
+        foreach ($singlesByRule as $systematicKey => $issues) {
+            if (count($issues) >= self::SYSTEMATIC_THRESHOLD) {
+                $groups = array_diff_key($groups, $issues);
+                $groups[$systematicKey] = array_values($issues);
+            }
         }
 
-        $haystack = strtolower(($issue->ruleIdentifier ?? '') . ' ' . $issue->message);
-
-        return match (true) {
-            str_contains($haystack, 'null') => 'nullable-propagation',
-            str_contains($haystack, 'missing') && str_contains($haystack, 'type') => 'missing-type-declaration',
-            str_contains($haystack, 'array{') || str_contains($haystack, 'array shape') => 'array-shape-drift',
-            str_contains($haystack, 'undefined property')
-                || str_contains($haystack, 'undefined method')
-                || str_contains($haystack, 'cannot call method')
-                || str_contains($haystack, 'cannot access property') => 'undefined-member-from-inferred-type',
-            str_contains($haystack, 'offset ') || str_contains($haystack, 'offsetaccess') => 'invalid-offset-access',
-            str_contains($haystack, 'ignore') || str_contains($haystack, 'baseline') => 'stale-ignore-noise',
-            default => 'same-rule-same-symbol',
-        };
+        return $groups;
     }
 
-    private function groupingIdentifier(?string $ruleIdentifier, string $kind): string
+    /**
+     * @param non-empty-list<AgentIssue> $group
+     */
+    private function buildCluster(string $key, array $group): IssueCluster
     {
-        $identifierGroup = $this->identifierGroup($ruleIdentifier);
+        // Consequences go last: the first issue names the cluster.
+        usort($group, fn (AgentIssue $a, AgentIssue $b): int =>
+            [$this->classifier->classifyIssue($a) === IssueKind::UNTYPED_MIXED, $a->location->file, $a->location->line, $a->message, $a->id]
+            <=> [$this->classifier->classifyIssue($b) === IssueKind::UNTYPED_MIXED, $b->location->file, $b->location->line, $b->message, $b->id]);
 
-        if ($identifierGroup !== null && isset(self::IDENTIFIER_FAMILY_GROUPS[$identifierGroup])) {
-            return self::IDENTIFIER_FAMILY_GROUPS[$identifierGroup];
+        // Every distinct message must stay visible; only literal repeats may be suppressed.
+        $distinct = [];
+        $repeats = [];
+        $seen = [];
+        foreach ($group as $issue) {
+            $signature = $issue->ruleIdentifier . '|' . $issue->message;
+            if (isset($seen[$signature])) {
+                $repeats[] = $issue;
+                continue;
+            }
+            $seen[$signature] = true;
+            $distinct[] = $issue;
         }
 
-        return $ruleIdentifier ?? '_rule';
+        $limit = $this->config->maxIssuesPerCluster;
+        $representatives = array_slice([...$distinct, ...$repeats], 0, $limit);
+        $additional = array_slice($distinct, $limit, self::MAX_ADDITIONAL_ISSUES);
+        $additionalOmitted = max(0, count($distinct) - $limit - count($additional));
+
+        $affectedFiles = [];
+        $issuesPerFile = [];
+        foreach ($group as $issue) {
+            $affectedFiles[$issue->location->file . ':' . $issue->location->line] = true;
+            if ($issue->hasFile()) {
+                $issuesPerFile[$issue->location->file] = ($issuesPerFile[$issue->location->file] ?? 0) + 1;
+            }
+        }
+        $affectedFiles = array_keys($affectedFiles);
+        sort($affectedFiles);
+
+        return new IssueCluster(
+            clusterId: substr(sha1($key), 0, 12),
+            kind: $this->classifier->classifyIssue($group[0]),
+            ruleIdentifier: $group[0]->ruleIdentifier,
+            rootCauseSummary: $group[0]->fixHint->rootCauseSummary,
+            repairStrategySummary: $group[0]->fixHint->repairStrategySummary,
+            confidence: round(min(1.0, 0.55 + (count($group) * 0.05)), 2),
+            affectedFiles: $affectedFiles,
+            representativeIssues: $representatives,
+            suppressedDuplicateCount: count($group) - count($representatives) - count($additional) - $additionalOmitted,
+            additionalIssues: $additional,
+            issuesPerFile: $issuesPerFile,
+            additionalIssuesOmitted: $additionalOmitted,
+        );
     }
 
-    private function kindFromIdentifier(?string $ruleIdentifier): ?string
+    /**
+     * Blocking clusters first, then the ones that remove the most issues, then file order.
+     */
+    private function compare(IssueCluster $a, IssueCluster $b): int
     {
-        return match ($this->identifierGroup($ruleIdentifier)) {
-            'missingType' => 'missing-type-declaration',
-            'ignore' => 'stale-ignore-noise',
-            'nullableType', 'nullCoalesce', 'nullsafe' => 'nullable-propagation',
-            'offsetAccess' => 'invalid-offset-access',
-            default => null,
-        };
+        return [$b->isBlocking(), $b->issueCount(), $a->representativeIssues[0]->location->file, $a->representativeIssues[0]->location->line, $a->clusterId]
+            <=> [$a->isBlocking(), $a->issueCount(), $b->representativeIssues[0]->location->file, $b->representativeIssues[0]->location->line, $b->clusterId];
     }
 
-    private function identifierGroup(?string $ruleIdentifier): ?string
+    /**
+     * @param array<string, true> $crossFileMessages
+     */
+    private function key(AgentIssue $issue, array $crossFileMessages): string
     {
-        if ($ruleIdentifier === null || $ruleIdentifier === '') {
-            return null;
+        $kind = $this->classifier->classifyIssue($issue);
+        $rule = $issue->ruleIdentifier ?? '_rule';
+        $file = $this->projectPath->relative($issue->location->file);
+        $symbols = $issue->symbolContext;
+
+        if (!$issue->hasFile()) {
+            return implode('|', [$kind, $rule, $issue->message]);
         }
 
-        $parts = explode('.', $ruleIdentifier, 2);
+        if (isset($crossFileMessages[$rule . '|' . $issue->message])) {
+            return implode('|', ['message', $kind, $rule, $issue->message]);
+        }
 
-        return $parts[0] !== '' ? $parts[0] : null;
+        // Without a surrounding function the code shares the file scope.
+        $scope = $file . '|' . ($issue->scope?->id() ?? '');
+        $symbol = $symbols->methodName ?? $symbols->propertyName ?? $symbols->functionName ?? $symbols->className;
+
+        return implode('|', match ($kind) {
+            // One missing class breaks all of its users.
+            IssueKind::UNKNOWN_CLASS => [$kind, $symbols->className ?? $issue->message],
+            // Typing or cleaning up a file is one mechanical pass.
+            IssueKind::MISSING_TYPE, IssueKind::STALE_IGNORE, IssueKind::SYNTAX_ERROR => [$kind, $file],
+            // One untyped or nullable source usually causes several different rules to fail around it.
+            IssueKind::UNTYPED_MIXED => [$kind, $scope],
+            IssueKind::NULLABLE => [$kind, $scope, $symbols->inferredType ?? ''],
+            // Each dead check is its own small fix.
+            IssueKind::REDUNDANT_CONDITION => [$kind, $rule, $scope, $issue->message],
+            default => [$kind, $rule, $scope, $symbols->inferredType ?? $symbol ?? $issue->message],
+        });
     }
 
-    private function groupingTypeOrigin(?string $typeOrigin): string
+    /**
+     * Messages about one project symbol that PHPStan reports in more than one function or file.
+     *
+     * @param list<AgentIssue> $issues
+     * @return array<string, true>
+     */
+    private function crossFileMessages(array $issues): array
     {
-        $group = $this->identifierGroup($typeOrigin);
+        $scopes = [];
+        foreach ($issues as $issue) {
+            if (!$issue->hasFile() || $issue->symbolContext->className === null || !in_array($this->classifier->classifyIssue($issue), self::CROSS_FILE_KINDS, true)) {
+                continue;
+            }
 
-        if ($group !== null && isset(self::IDENTIFIER_FAMILY_GROUPS[$group])) {
-            return self::IDENTIFIER_FAMILY_GROUPS[$group];
+            $scopes[($issue->ruleIdentifier ?? '_rule') . '|' . $issue->message][$issue->location->file . '|' . ($issue->scope?->id() ?? '')] = true;
         }
 
-        return $typeOrigin ?? '_origin';
-    }
-
-    private function isGenericTemplateDrift(AgentIssue $issue): bool
-    {
-        $expected = $issue->symbolContext->expectedType;
-        $inferred = $issue->symbolContext->inferredType;
-        $haystack = strtolower(($issue->ruleIdentifier ?? '') . ' ' . $issue->message);
-
-        if (str_contains($haystack, 'template')) {
-            return true;
-        }
-
-        if ($expected === null || $inferred === null || $expected === $inferred) {
-            return false;
-        }
-
-        return preg_match('/[A-Za-z_\\\\][A-Za-z0-9_\\\\]*\s*<.+>/', $expected) === 1
-            && preg_match('/[A-Za-z_\\\\][A-Za-z0-9_\\\\]*\s*<.+>/', $inferred) === 1;
+        return array_map(static fn (): bool => true, array_filter($scopes, static fn (array $places): bool => count($places) > 1));
     }
 }

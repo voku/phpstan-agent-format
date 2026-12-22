@@ -13,6 +13,7 @@ parameters:
 
 services:
     - Voku\PhpstanAgentFormat\ItpContext\ArchitectureNoticeBuilder
+    - Voku\PhpstanAgentFormat\Context\SymbolFileLocator
 
     errorFormatter.agent:
         class: Voku\PhpstanAgentFormat\Formatter\AgentErrorFormatter
