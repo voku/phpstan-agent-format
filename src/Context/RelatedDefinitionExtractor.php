@@ -74,9 +74,9 @@ final readonly class RelatedDefinitionExtractor
             file: $declaration['file'],
             line: $declaration['line'],
             endLine: $declaration['endLine'],
-            symbol: $declaration['symbol'],
+            symbol: $this->redactor->redact($declaration['symbol']),
             kind: $declaration['kind'],
-            snippet: [$this->redactor->redact($this->signature($lines, $declaration['line']))],
+            snippet: [$this->signature($lines, $declaration['line'])],
             attributes: array_map($this->redactor->redact(...), $declaration['attributes']),
             relation: $relation,
         );
@@ -105,6 +105,7 @@ final readonly class RelatedDefinitionExtractor
             }
 
             if ($depth === 0 && ($token->is('{') || $token->is(';'))) {
+                $parts[] = $token->text;
                 break;
             }
 
@@ -127,6 +128,9 @@ final readonly class RelatedDefinitionExtractor
             $parts[] = str_replace(["\r\n", "\n"], ' ', $token->text);
         }
 
-        return Utf8::truncate(trim(implode('', $parts)), self::MAX_SIGNATURE_LENGTH);
+        // Redacted together with its end, because a pattern may need it, and before cutting, because a pattern may not match half a secret.
+        $signature = rtrim($this->redactor->redact(trim(implode('', $parts))), ' ;{');
+
+        return Utf8::truncate($signature, self::MAX_SIGNATURE_LENGTH);
     }
 }

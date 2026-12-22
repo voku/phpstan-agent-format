@@ -14,6 +14,42 @@ final class PhpstanCliConfigIntegrationTest
         self::assertCleanRunWithEmptyConfigBlock();
         self::assertPartialConfigTriggersReduction();
         self::assertDynamicConstantNamesDoNotBreakFormatter();
+        self::assertInvalidRedactPatternFailsLoudly();
+    }
+
+    private static function assertInvalidRedactPatternFailsLoudly(): void
+    {
+        $root = dirname(__DIR__, 2);
+        $configPath = sys_get_temp_dir() . '/phpstan-agent-format-redact-' . sha1((string) microtime(true)) . '.neon';
+
+        // Green run on purpose: a misconfiguration must not hide until the first issue.
+        $config = implode("\n", [
+            'includes:',
+            '    - ' . $root . '/extension.neon',
+            '',
+            'parameters:',
+            '    level: max',
+            '    paths:',
+            '        - ' . $root . '/tests/Fixture/CleanRun.php',
+            '    agentFormat:',
+            '        redactPatterns:',
+            "            - '(api_key'",
+            '',
+        ]);
+
+        file_put_contents($configPath, $config);
+
+        try {
+            [$output, $exitCode] = TestCase::runPhpstan($root, $configPath, 'agent');
+
+            TestCase::assertTrue($exitCode !== 0, 'An invalid redact pattern must not pass silently.');
+            TestCase::assertTrue(str_contains($output, 'agentFormat.redactPatterns contains an invalid regex: (api_key'), 'The error must name the pattern.');
+            TestCase::assertTrue(!str_contains($output, 'totalIssues'), 'No report may be written with a redaction that cannot work.');
+        } finally {
+            if (is_file($configPath)) {
+                unlink($configPath);
+            }
+        }
     }
 
     private static function assertCleanRunWithEmptyConfigBlock(): void

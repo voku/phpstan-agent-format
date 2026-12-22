@@ -26,6 +26,8 @@ The report is reworked around one question: what does an agent need to fix the c
 - `tokenBudget` is measured on the serialized report and is a limit now. Before, reports could exceed it by half.
 - `nullCoalesce.*`, `isset.*`, `empty.*` and "always true/false" errors are `redundant-condition` instead of `nullable-propagation`: there is no null to handle.
 - The hint for unspecific errors no longer claims a cause and refers to the PHPStan message.
+- `redactPatterns` now also covers issue messages, PHPStan tips, context trace summaries, expected and inferred types, symbol names and `scope`. Before, a message could show the secret that was redacted in the snippet beside it. File paths, rule identifiers and ids are not rewritten. Reports in which no pattern matches stay the same.
+- An invalid pattern in `redactPatterns` is now a configuration error, also on green runs. Before, it was skipped with a PHP warning and the report was written without it. `redactPatterns` that is not a list of strings, which only the PHP API lets through, is an error too.
 
 ### Fixed
 
@@ -36,6 +38,11 @@ The report is reworked around one question: what does an agent need to fix the c
 - Tips no longer advise agents to disable `treatPhpDocTypesAsCertain`.
 - Source files that are not UTF-8, tips with certain Unicode characters and attributes with `INF` or `NAN` no longer stop the report with a `JsonException`. Bytes that are not UTF-8 are replaced.
 - `relatedDefinition` compares full class names, so it cannot show a class with the same short name from another namespace.
+- `redactPatterns`: patterns with delimiters, such as `/api_key=\S+/i` or `~token=\S+~i`, silently redacted nothing. They are now applied with and without the delimiters. A pattern that is meant literally but looks like that, such as `#[0-9]+#`, can redact more than before; write `\#[0-9]+#` to avoid it.
+- `redactPatterns`: a pattern with an escaped slash, such as `path\/key=\S+`, was rejected as invalid.
+- `redactPatterns`: if a pattern fails on a text, for example because of PCRE's backtrack limit, the text is replaced by a marker. Before, it was printed unredacted. The same marker replaces a text in which a pattern such as `key=.{3}` cut a UTF-8 character; before, such a text ended the run without a report.
+- `relatedDefinition`: a secret that contains `;` or `{` is redacted before the declaration is cut there, so its first part no longer stays visible.
+- Markdown and compact output: line breaks and quotes in messages, titles, refs, rule identifiers and file names can no longer add lines or fields to the report. Quotes and backslashes in quoted compact values are escaped now.
 
 ## [0.4.1] - 2026-12-18
 

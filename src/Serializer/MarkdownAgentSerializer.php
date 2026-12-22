@@ -6,6 +6,7 @@ namespace Voku\PhpstanAgentFormat\Serializer;
 
 use Voku\PhpstanAgentFormat\Contract\AgentSerializerInterface;
 use Voku\PhpstanAgentFormat\Dto\PresentationResult;
+use Voku\PhpstanAgentFormat\Support\SingleLine;
 
 final readonly class MarkdownAgentSerializer implements AgentSerializerInterface
 {
@@ -39,7 +40,7 @@ final readonly class MarkdownAgentSerializer implements AgentSerializerInterface
 
         foreach ($root['clusters'] as $cluster) {
             $lines[] = sprintf('## [%s] %s', $cluster['kind'], $cluster['clusterId']);
-            $lines[] = sprintf('- Rule: `%s`', $cluster['ruleIdentifier'] ?? 'n/a');
+            $lines[] = sprintf('- Rule: %s', self::code($cluster['ruleIdentifier'] ?? 'n/a'));
             if (isset($cluster['issueCount'])) {
                 $lines[] = sprintf('- Issues: %d', $cluster['issueCount']);
             }
@@ -54,11 +55,11 @@ final readonly class MarkdownAgentSerializer implements AgentSerializerInterface
                 $lines[] = sprintf(
                     '  - %s%s%s%s',
                     match (true) {
-                        isset($issue['location']) => '`' . $issue['location'] . '` ',
+                        isset($issue['location']) => self::code($issue['location']) . ' ',
                         isset($issue['line']) => '`line ' . $issue['line'] . '` ',
                         default => '',
                     },
-                    isset($issue['rule']) ? '(`' . $issue['rule'] . '`) ' : '',
+                    isset($issue['rule']) ? '(' . self::code($issue['rule']) . ') ' : '',
                     $issue['message'],
                     isset($issue['fixable']) ? ' [fixable]' : '',
                 );
@@ -75,9 +76,9 @@ final readonly class MarkdownAgentSerializer implements AgentSerializerInterface
 
             foreach ($cluster['additionalIssues'] ?? [] as $issue) {
                 $lines[] = sprintf(
-                    '  - `%s` %s%s',
-                    isset($issue['line']) ? 'line ' . $issue['line'] : (string) ($issue['location'] ?? ''),
-                    isset($issue['rule']) && $issue['rule'] !== ($cluster['ruleIdentifier'] ?? null) ? '(`' . $issue['rule'] . '`) ' : '',
+                    '  - %s %s%s',
+                    self::code(isset($issue['line']) ? 'line ' . $issue['line'] : (string) ($issue['location'] ?? '')),
+                    isset($issue['rule']) && $issue['rule'] !== ($cluster['ruleIdentifier'] ?? null) ? '(' . self::code((string) $issue['rule']) . ') ' : '',
                     $issue['message'],
                 );
             }
@@ -92,7 +93,7 @@ final readonly class MarkdownAgentSerializer implements AgentSerializerInterface
         if (isset($root['omittedFiles'])) {
             $lines[] = '## Not shown';
             foreach ($root['omittedFiles'] as $entry) {
-                $lines[] = sprintf('- `%s`: %d issues', $entry['file'], $entry['issues']);
+                $lines[] = sprintf('- %s: %d issues', self::code($entry['file']), $entry['issues']);
             }
             $lines[] = '';
         }
@@ -102,7 +103,7 @@ final readonly class MarkdownAgentSerializer implements AgentSerializerInterface
             $lines[] = PresentationResult::NOTICES_ADVISORY;
             $lines[] = '';
             foreach ($root['notices'] as $notice) {
-                $lines[] = sprintf('- `%s` %s: %s', $notice['subject'] ?? $notice['id'], $notice['title'], $notice['message']);
+                $lines[] = sprintf('- %s %s: %s', self::code($notice['subject'] ?? $notice['id']), $notice['title'], $notice['message']);
                 foreach ($notice['refs'] as $ref) {
                     $lines[] = sprintf('  - ref: %s', $ref);
                 }
@@ -110,7 +111,18 @@ final readonly class MarkdownAgentSerializer implements AgentSerializerInterface
             $lines[] = '';
         }
 
-        return implode("\n", $lines) . "\n";
+        // Every entry is one line. A line break inside a text from outside would start a heading or a list item of its own.
+        return implode("\n", array_map(SingleLine::flattenCode(...), $lines)) . "\n";
+    }
+
+    private static function code(string $text): string
+    {
+        // A backtick would end the code span, so the fence has to be longer than any run of backticks in the text.
+        preg_match_all('/`++/', $text, $runs);
+        $fence = str_repeat('`', max([0, ...array_map(strlen(...), $runs[0])]) + 1);
+        $padding = $fence === '`' ? '' : ' ';
+
+        return $fence . $padding . $text . $padding . $fence;
     }
 
     /**

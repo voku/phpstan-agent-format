@@ -26,6 +26,14 @@ final readonly class EnclosingScope
     }
 
     /**
+     * @param callable(string): string $change applied to the names
+     */
+    public function map(callable $change): self
+    {
+        return new self($change($this->symbol), $this->startLine, $this->endLine, $change($this->namespace));
+    }
+
+    /**
      * @return array{symbol:string,startLine:int,endLine:int}
      */
     public function toArray(): array

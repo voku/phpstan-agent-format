@@ -235,7 +235,7 @@ vendor/bin/phpstan analyse --error-format=agent
 | `includeDocblock` | `false` | Includes the nearest relevant PHPDoc block for the reported symbol when available. |
 | `includeRelatedDefinition` | `true` | Includes the declaration (file, line range, signature) of the class, method, function, property, or constant that the message is about, also from other files, when it can be resolved safely. |
 | `tokenBudget` | `12000` | Limit for the size of the report in estimated tokens; reduction is deterministic when exceeded |
-| `redactPatterns` | `[]` | Regex patterns to redact secrets from snippets and notices |
+| `redactPatterns` | `[]` | Regex patterns to redact secrets from messages, types, snippets, notices and the other texts (see [Security and privacy](#-security-and-privacy)) |
 | `itpContext` | `false` | Append the architecture rules of the files that carry PHPStan issues as advisory notices (requires `voku/itp-context`, see below) |
 
 ### Architecture context from voku/itp-context
@@ -261,7 +261,7 @@ file-specific PHPStan issues ─► their files (deduplicated) ─► Applicable
 - Each rule is reported **once**, however many files with issues carry it. A notice has the id `architecture[<rule id>]`, the rule statement as title, the first three annotated symbols of the affected files (`+N more`) and the rule's `changeGuidance` in the message, and the rule's `refs`. It has no separate `subject`; the rule id is in the id.
 - Notices are advisory: they never count as issues, never change error identifiers and never change the exit code. Real PHPStan errors still exit `1`.
 - The notices are computed from the errors of the report itself, so warm-cache runs produce identical notices. There is no Git diff, no state file, no collector and no hook.
-- Notices are redacted with `redactPatterns`, count toward `tokenBudget` (message text is dropped last) and are rendered in every output mode. Their text is untrusted data. A rule id that matches `redactPatterns` is rejected instead of rewritten, so use non-sensitive rule names.
+- Notices are redacted with `redactPatterns`, count toward `tokenBudget` (they are shortened and dropped before whole clusters are) and are rendered in every output mode. Their text is untrusted data. A rule id that matches `redactPatterns` is rejected instead of rewritten, so use non-sensitive rule names.
 - Without `itpContext` (or with `false`) the output is byte-identical to a run without the option.
 - `itpContext: true` without `voku/itp-context` is a configuration error and fails loudly (also on green runs) with `agentFormat.itpContext requires voku/itp-context.`.
 - Architecture context never hides real PHPStan issues. If a rule cannot be resolved (for example its enum is not autoloadable), the report still contains all issues and gets one `architecture[unavailable]` notice with the reason. A rule id that matches `redactPatterns` is never rewritten: that notice is dropped and counted in one `architecture[omitted]` notice. The exit code is unaffected in both cases.
@@ -357,6 +357,8 @@ Fix root causes instead of patching duplicates.
 Keep changes minimal and preserve behavior.
 Rerun PHPStan after each fix.
 ```
+
+Texts from outside, such as messages, rule identifiers, file names and notices, cannot add lines to a report. JSON, NDJSON and TOON encode line breaks. (TOON leaves U+0085, U+2028 and U+2029 as they are; they do not end a TOON line.) Markdown puts a space in place of line breaks and control characters. Compact does the same in values without quotes, and writes quoted values with the escapes of a JSON string (`\"`, `\\`, `\n`).
 
 ---
 
@@ -502,7 +504,7 @@ At least one cluster always stays, even if it exceeds the budget on its own. Tok
 
 ## 🔒 Security and privacy
 
-Snippets are redacted using configurable regex patterns before serialization.
+Texts are redacted using configurable regex patterns before serialization.
 
 ```neon
 parameters:
@@ -511,6 +513,23 @@ parameters:
             - '(?i)password\s*=\s*.+'
             - '(?i)api[_-]?key\s*=\s*.+'
 ```
+
+What is redacted:
+
+- issue messages, PHPStan tips and context trace summaries
+- expected and inferred types, type origins, and the names in `symbolContext`, `scope` and the context trace; they are read from the redacted message, or from metadata that is redacted too
+- snippets, docblocks, and the symbol, snippet and attributes of related definitions
+- title, message, subject and refs of notices
+
+What is not redacted: file paths, line numbers, rule identifiers and ids. The id of an issue is a hash of its redacted message and its location. A notice whose id matches is left out.
+
+Each text is matched on its own: messages as a whole, snippets line by line, attribute arguments in their JSON form. So write patterns that recognize a secret without the text around it.
+
+Write patterns without delimiters, and flags as `(?i)`. A pattern that is also a complete PHP regex with delimiters, such as `/api_key=\S+/i` or `#token=\S+#`, is applied in both readings, because hiding too much is better than hiding nothing. If you mean the first character literally, escape it: `\#[0-9]+#` hides `#123#`, but not `123`.
+
+Check that a pattern hides what you expect. Without flags, a pattern in `( )`, `[ ]`, `< >`, quotes or dots counts as one without delimiters. So does a pattern that only looks like a PHP regex, such as `/a/b=\S+/i` with its unescaped slash or `/key=\S+/gi` with a flag that PHP does not know. It then hides only the text as it is written.
+
+Redaction fails closed. An invalid pattern is a configuration error and no report is written, also on green runs. If a pattern fails on one text, for example because of PCRE's backtrack limit, or cuts a UTF-8 character, as `key=.{3}` can, the whole text is replaced by `[REDACTED: redactPatterns failed on this text]`.
 
 ---
 
