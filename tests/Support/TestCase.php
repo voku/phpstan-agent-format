@@ -46,16 +46,17 @@ final class TestCase
     /**
      * @return array{0: string, 1: int}
      */
-    public static function runPhpstan(string $root, string $configPath, string $errorFormat): array
+    public static function runPhpstan(string $root, string $configPath, string $errorFormat, bool $withStderr = true): array
     {
         $outputLines = [];
         $exitCode = 0;
 
         exec(sprintf(
-            '%s analyse --configuration %s --error-format=%s --no-progress 2>&1',
+            '%s analyse --configuration %s --error-format=%s --no-progress %s',
             self::phpstanCommand($root),
             escapeshellarg($configPath),
             escapeshellarg($errorFormat),
+            $withStderr ? '2>&1' : '2>/dev/null',
         ), $outputLines, $exitCode);
 
         return [implode("\n", $outputLines), $exitCode];

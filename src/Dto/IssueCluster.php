@@ -4,11 +4,27 @@ declare(strict_types=1);
 
 namespace Voku\PhpstanAgentFormat\Dto;
 
+/**
+ * @phpstan-import-type AgentIssueArray from AgentIssue
+ * @phpstan-type IssueClusterArray array{
+ *     clusterId: string,
+ *     kind: string,
+ *     ruleIdentifier: ?string,
+ *     rootCauseSummary: string,
+ *     repairStrategySummary: string,
+ *     confidence: float,
+ *     affectedFiles: list<string>,
+ *     representativeIssues: list<AgentIssueArray>,
+ *     suppressedDuplicateCount: int,
+ *     fixableCount?: int
+ * }
+ */
 final readonly class IssueCluster
 {
     /**
      * @param list<string> $affectedFiles File references formatted as path:line.
      * @param list<AgentIssue> $representativeIssues
+     * @param int $fixableCount fixable issues of the whole cluster, representative or suppressed
      */
     public function __construct(
         public string $clusterId,
@@ -20,32 +36,12 @@ final readonly class IssueCluster
         public array $affectedFiles,
         public array $representativeIssues,
         public int $suppressedDuplicateCount,
+        public int $fixableCount = 0,
     ) {
     }
 
     /**
-     * @return array{
-     *     clusterId: string,
-     *     kind: string,
-     *     ruleIdentifier: ?string,
-     *     rootCauseSummary: string,
-     *     repairStrategySummary: string,
-     *     confidence: float,
-     *     affectedFiles: list<string>,
-     *     representativeIssues: list<array{
-     *         id: string,
-     *         message: string,
-     *         ruleIdentifier: ?string,
-     *         location: array{file: string, line: int},
-     *         symbolContext: array{className: ?string, methodName: ?string, propertyName: ?string, functionName: ?string, parameterName: ?string, expectedType: ?string, inferredType: ?string, typeOrigin: ?string},
-     *         snippet: array{startLine: int, highlightLine: int, lines: list<string>},
-     *         contextTrace: array{hops: list<array{kind:string,location: array{file: string, line: int}, summary: string, symbol: ?string, ruleIdentifier: ?string}>},
-     *         rootCauseSummary: string,
-     *         repairStrategySummary: string,
-     *         secondaryLocations: list<array{file: string, line: int}>
-     *     }>,
-     *     suppressedDuplicateCount: int
-     * }
+     * @return IssueClusterArray
      */
     public function toArray(): array
     {
@@ -54,7 +50,7 @@ final readonly class IssueCluster
             $representativeIssues[] = $issue->toArray();
         }
 
-        return [
+        $result = [
             'clusterId' => $this->clusterId,
             'kind' => $this->kind,
             'ruleIdentifier' => $this->ruleIdentifier,
@@ -65,6 +61,12 @@ final readonly class IssueCluster
             'representativeIssues' => $representativeIssues,
             'suppressedDuplicateCount' => $this->suppressedDuplicateCount,
         ];
+
+        if ($this->fixableCount > 0) {
+            $result['fixableCount'] = $this->fixableCount;
+        }
+
+        return $result;
     }
 
     /**
@@ -82,6 +84,7 @@ final readonly class IssueCluster
             affectedFiles: $this->affectedFiles,
             representativeIssues: $representativeIssues,
             suppressedDuplicateCount: $suppressedDuplicateCount,
+            fixableCount: $this->fixableCount,
         );
     }
 }

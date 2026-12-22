@@ -37,17 +37,10 @@ final readonly class TokenBudgetReducer
 
         // 2. remove verbose secondary locations
         if ($estimated > $this->config->tokenBudget) {
-            $clusters = array_map(static fn (IssueCluster $cluster): IssueCluster => new IssueCluster(
-            clusterId: $cluster->clusterId,
-            kind: $cluster->kind,
-            ruleIdentifier: $cluster->ruleIdentifier,
-            rootCauseSummary: $cluster->rootCauseSummary,
-            repairStrategySummary: $cluster->repairStrategySummary,
-            confidence: $cluster->confidence,
-            affectedFiles: $cluster->affectedFiles,
-            representativeIssues: array_map(static fn ($issue) => $issue->withSecondaryLocations([]), $cluster->representativeIssues),
-            suppressedDuplicateCount: $cluster->suppressedDuplicateCount,
-        ), $clusters);
+            $clusters = array_map(static fn (IssueCluster $cluster): IssueCluster => $cluster->withRepresentativeIssues(
+                array_map(static fn ($issue) => $issue->withSecondaryLocations([]), $cluster->representativeIssues),
+                $cluster->suppressedDuplicateCount,
+            ), $clusters);
         }
 
         $estimated = $this->estimate($clusters, $notices);

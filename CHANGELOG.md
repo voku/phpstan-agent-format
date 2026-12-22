@@ -7,6 +7,39 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Fixed
+
+- `phpstanVersion` names the PHPStan version that runs instead of always `2.1.x`; it is `unknown` if the version cannot be determined.
+- Errors inside a trait are located in the trait file, with its snippet, docblock and related definition, instead of the line of the trait in the file of the using class. A `trait-context` hop, which replaces `trait-declaration`, names the using class. Reformatted JSON exports no longer keep `(in context of …)` in the path.
+- Superfluous null handling is no longer reported as `nullable-propagation` with the advice to accept null. Fix hint and cluster kind now come from one table of error identifiers, so they always agree, and class names such as `NullLogger` or `TemplateRenderer` no longer decide them.
+- `int<…>` and `float<…>` ranges are no longer treated as generics.
+- `inferredType` is no longer cut at the first dot, as in `array{a: int, ...}`, `float<0.0, 1.5>` or `'a.b'`, and is also read from "might not exist on" messages.
+- Unmatched and miscounted ignores get the advice to change the ignore, not the types. Malformed ignore comments have their own kind, and the quoted pattern no longer yields types or symbols.
+- A PHPStan crash is no longer reported as a generics problem, and a PHP syntax error no longer as a type problem.
+- PHPStan tips keep type arguments: `array<int, string>` was shortened to `array`. They also keep all their lines (up to 500 characters) instead of the first one, and name the PHPStan config file instead of `%configurationFile%`.
+- `typeOrigin: returned-value` matches the `@phpstan-impure` tip that PHPStan really gives.
+- Issues that are not about types, such as dead code, a missing `#[\Override]`, impure code, unused `@throws` tags or undefined variables, no longer get the advice to align types. Issues of an unknown kind only get it if PHPStan names an inferred type.
+- One error in a trait is one cluster instead of one per class that uses the trait, which could use up `maxClusters`.
+- `formatPhpstanJsonExport()` accepts text after the JSON, such as `Elapsed time: …` in a capture that includes stderr.
+
+### Added
+
+- `summary.incomplete: true` when PHPStan hit a syntax error, a crash, an unresolvable symbol or an `ignoreErrors` entry without a message or an identifier, and left out all other errors.
+- `summary.omittedClusters` and `summary.omittedIssues` when there are more clusters than `maxClusters`.
+- `summary.fixableIssues`, `summary.fixableIgnoredIssues` and `fixableCount` per cluster count what `phpstan analyse --fix` and `--fix-ignored` can fix (PHPStan 2.3.5+). Markdown and compact output show the counts, too.
+- `identifierDocs`: the URL pattern of PHPStan's documentation of error identifiers.
+- `ignorable: false` on issues that PHPStan does not allow to be ignored.
+- Compact output shows the first location of each cluster (`at=…`).
+- Cluster kinds `redundant-null-handling`, `invalid-null-syntax`, `known-condition`, `too-wide-type`, `value-range-mismatch`, `undefined-variable`, `dead-code`, `discarded-result`, `missing-return`, `missing-override-attribute`, `purity-contract`, `throws-contract`, `deprecated-usage`, `debug-output`, `invalid-ignore-comment`, `syntax-error`, `phpstan-internal-error` and `unresolvable-symbol`.
+- README: how an agent should use `phpstan analyse --fix`, and example reports from a real run.
+
+### Changed
+
+- The lock file and CI use PHPStan 2.4.1, CI also runs on PHP 8.5, and the analysis of `src` against the real PHPStan classes is part of it.
+- The hint for `nullable-propagation` no longer leads with widening the target type.
+- `affectedFiles` is empty for errors without a file; the synthetic location `unknown.php:1` remains on the issue.
+- The seventh parameter of `ContextTraceBuilder::build()` is `?string $traitContext` instead of `?FileLocation $traitLocation`.
+
 ## [0.4.1] - 2026-12-18
 
 ### Fixed

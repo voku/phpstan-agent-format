@@ -20,6 +20,8 @@ final readonly class ImportedPhpstanError
         private ?string $nodeType = null,
         private ?string $traitFilePath = null,
         private bool $fixable = false,
+        private bool $nonIgnorableException = false,
+        private bool $ignorable = true,
     ) {
     }
 
@@ -79,5 +81,15 @@ final readonly class ImportedPhpstanError
     public function getTraitFilePath(): ?string
     {
         return $this->traitFilePath;
+    }
+
+    public function canBeIgnored(): bool
+    {
+        return $this->ignorable;
+    }
+
+    public function hasNonIgnorableException(): bool
+    {
+        return $this->nonIgnorableException;
     }
 }

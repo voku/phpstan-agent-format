@@ -6,6 +6,11 @@ namespace Voku\PhpstanAgentFormat\Dto;
 
 final readonly class FileLocation
 {
+    /**
+     * Synthetic file of errors that PHPStan reports without one.
+     */
+    public const UNKNOWN_FILE = 'unknown.php';
+
     public function __construct(
         public string $file,
         public int $line,

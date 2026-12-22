@@ -6,7 +6,9 @@ namespace Voku\PhpstanAgentFormat\Cluster;
 
 use Voku\PhpstanAgentFormat\Config\AgentFormatConfig;
 use Voku\PhpstanAgentFormat\Dto\AgentIssue;
+use Voku\PhpstanAgentFormat\Dto\FileLocation;
 use Voku\PhpstanAgentFormat\Dto\IssueCluster;
+use Voku\PhpstanAgentFormat\Support\IssueClassifier;
 
 final readonly class IssueClusterer
 {
@@ -18,7 +20,6 @@ final readonly class IssueClusterer
      */
     private const IDENTIFIER_FAMILY_GROUPS = [
         'missingType' => 'missingType',
-        'ignore' => 'ignore',
         'nullableType' => 'nullableType',
         'nullCoalesce' => 'nullCoalesce',
         'nullsafe' => 'nullsafe',
@@ -31,23 +32,37 @@ final readonly class IssueClusterer
 
     /**
      * @param list<AgentIssue> $issues
-     * @return list<IssueCluster>
+     * @return list<IssueCluster> no more than maxClusters
      */
     public function cluster(array $issues): array
+    {
+        return array_slice($this->clusterAll($issues), 0, $this->config->maxClusters);
+    }
+
+    /**
+     * @param list<AgentIssue> $issues
+     * @return list<IssueCluster>
+     */
+    public function clusterAll(array $issues): array
     {
         $groups = [];
 
         foreach ($issues as $issue) {
             $kind = $this->detectKind($issue);
             $symbol = $issue->symbolContext->methodName ?? $issue->symbolContext->propertyName ?? $issue->symbolContext->className ?? '_none';
-            $lineBucket = (int) floor($issue->location->line / 10);
-            $groupingIdentifier = $this->groupingIdentifier($issue->ruleIdentifier, $kind);
+            $lineBucket = (string) floor($issue->location->line / 10);
+            if ($issue->traitUser !== null) {
+                // PHPStan repeats the error for each class that uses the trait; only that class differs in the message.
+                $symbol = preg_replace('/(?<![\\\\\w])' . preg_quote($issue->traitUser, '/') . '(?![\\\\\w])/', 'self', $issue->message);
+                $lineBucket = 'line ' . $issue->location->line;
+            }
+            $groupingIdentifier = $this->groupingIdentifier($issue->ruleIdentifier);
             $key = implode('|', [
                 $kind,
                 $groupingIdentifier,
                 $symbol,
                 $issue->location->file,
-                (string) $lineBucket,
+                $lineBucket,
                 $this->groupingTypeOrigin($issue->symbolContext->typeOrigin),
             ]);
 
@@ -64,7 +79,7 @@ final readonly class IssueClusterer
             $suppressed = max(0, count($group) - count($rep));
             $affectedFiles = array_values(array_unique(array_map(
                 static fn (AgentIssue $issue): string => $issue->location->file . ':' . $issue->location->line,
-                $group
+                array_filter($group, static fn (AgentIssue $issue): bool => $issue->location->file !== FileLocation::UNKNOWN_FILE),
             )));
             sort($affectedFiles);
 
@@ -78,6 +93,7 @@ final readonly class IssueClusterer
                 affectedFiles: $affectedFiles,
                 representativeIssues: $rep,
                 suppressedDuplicateCount: $suppressed,
+                fixableCount: count(array_filter($group, static fn (AgentIssue $issue): bool => $issue->fixable)),
             );
         }
 
@@ -86,37 +102,15 @@ final readonly class IssueClusterer
             static fn (IssueCluster $a, IssueCluster $b): int => [$b->suppressedDuplicateCount, $a->clusterId] <=> [$a->suppressedDuplicateCount, $b->clusterId]
         );
 
-        return array_slice($clusters, 0, $this->config->maxClusters);
+        return $clusters;
     }
 
     private function detectKind(AgentIssue $issue): string
     {
-        $identifierKind = $this->kindFromIdentifier($issue->ruleIdentifier);
-        if ($identifierKind !== null) {
-            return $identifierKind;
-        }
-
-        if ($this->isGenericTemplateDrift($issue)) {
-            return 'generic-template-drift';
-        }
-
-        $haystack = strtolower(($issue->ruleIdentifier ?? '') . ' ' . $issue->message);
-
-        return match (true) {
-            str_contains($haystack, 'null') => 'nullable-propagation',
-            str_contains($haystack, 'missing') && str_contains($haystack, 'type') => 'missing-type-declaration',
-            str_contains($haystack, 'array{') || str_contains($haystack, 'array shape') => 'array-shape-drift',
-            str_contains($haystack, 'undefined property')
-                || str_contains($haystack, 'undefined method')
-                || str_contains($haystack, 'cannot call method')
-                || str_contains($haystack, 'cannot access property') => 'undefined-member-from-inferred-type',
-            str_contains($haystack, 'offset ') || str_contains($haystack, 'offsetaccess') => 'invalid-offset-access',
-            str_contains($haystack, 'ignore') || str_contains($haystack, 'baseline') => 'stale-ignore-noise',
-            default => 'same-rule-same-symbol',
-        };
+        return IssueClassifier::kind($issue->message, $issue->ruleIdentifier, $issue->symbolContext);
     }
 
-    private function groupingIdentifier(?string $ruleIdentifier, string $kind): string
+    private function groupingIdentifier(?string $ruleIdentifier): string
     {
         $identifierGroup = $this->identifierGroup($ruleIdentifier);
 
@@ -125,17 +119,6 @@ final readonly class IssueClusterer
         }
 
         return $ruleIdentifier ?? '_rule';
-    }
-
-    private function kindFromIdentifier(?string $ruleIdentifier): ?string
-    {
-        return match ($this->identifierGroup($ruleIdentifier)) {
-            'missingType' => 'missing-type-declaration',
-            'ignore' => 'stale-ignore-noise',
-            'nullableType', 'nullCoalesce', 'nullsafe' => 'nullable-propagation',
-            'offsetAccess' => 'invalid-offset-access',
-            default => null,
-        };
     }
 
     private function identifierGroup(?string $ruleIdentifier): ?string
@@ -158,23 +141,5 @@ final readonly class IssueClusterer
         }
 
         return $typeOrigin ?? '_origin';
-    }
-
-    private function isGenericTemplateDrift(AgentIssue $issue): bool
-    {
-        $expected = $issue->symbolContext->expectedType;
-        $inferred = $issue->symbolContext->inferredType;
-        $haystack = strtolower(($issue->ruleIdentifier ?? '') . ' ' . $issue->message);
-
-        if (str_contains($haystack, 'template')) {
-            return true;
-        }
-
-        if ($expected === null || $inferred === null || $expected === $inferred) {
-            return false;
-        }
-
-        return preg_match('/[A-Za-z_\\\\][A-Za-z0-9_\\\\]*\s*<.+>/', $expected) === 1
-            && preg_match('/[A-Za-z_\\\\][A-Za-z0-9_\\\\]*\s*<.+>/', $inferred) === 1;
     }
 }

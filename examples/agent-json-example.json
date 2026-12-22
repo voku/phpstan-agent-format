@@ -1,29 +1,285 @@
 {
-  "tool": "phpstan-agent-format",
-  "phpstanVersion": "2.1.50",
-  "summary": {
-    "totalIssues": 2,
-    "clusters": 1,
-    "suppressedDuplicates": 1,
-    "tokenStats": {
-      "estimatedTokens": 210,
-      "tokenBudget": 12000,
-      "wasReduced": false
-    }
-  },
-  "clusters": [
-    {
-      "clusterId": "abc123def456",
-      "kind": "nullable-propagation",
-      "ruleIdentifier": "argument.type",
-      "rootCauseSummary": "Nullable value reaches a non-null expectation.",
-      "repairStrategySummary": "Constrain nullability earlier or widen the target type to accept null.",
-      "confidence": 0.7,
-      "affectedFiles": [
-        "src/Foo.php:57"
-      ],
-      "representativeIssues": [],
-      "suppressedDuplicateCount": 1
-    }
-  ]
+    "tool": "phpstan-agent-format",
+    "phpstanVersion": "2.4.1",
+    "summary": {
+        "totalIssues": 3,
+        "clusters": 2,
+        "suppressedDuplicates": 0,
+        "tokenStats": {
+            "estimatedTokens": 1540,
+            "tokenBudget": 12000,
+            "wasReduced": false
+        }
+    },
+    "identifierDocs": "https://phpstan.org/error-identifiers/{ruleIdentifier}",
+    "clusters": [
+        {
+            "clusterId": "431dea981fff",
+            "kind": "nullable-propagation",
+            "ruleIdentifier": "argument.type",
+            "rootCauseSummary": "Nullable value reaches a non-null expectation.",
+            "repairStrategySummary": "Guard against null or fix its source; accept null in the target only if null is valid in the domain.",
+            "confidence": 0.65,
+            "affectedFiles": [
+                "src/UserMailer.php:21",
+                "src/UserMailer.php:22"
+            ],
+            "representativeIssues": [
+                {
+                    "id": "48af307e3a7a91401066d13b6bfbb970b14d012c",
+                    "message": "Parameter #1 $email of method UserMailer::send() expects string, string|null given.",
+                    "ruleIdentifier": "argument.type",
+                    "location": {
+                        "file": "src/UserMailer.php",
+                        "line": 22
+                    },
+                    "symbolContext": {
+                        "className": "UserMailer",
+                        "methodName": "UserMailer::send",
+                        "propertyName": null,
+                        "functionName": null,
+                        "parameterName": "email",
+                        "expectedType": "string",
+                        "inferredType": "string|null",
+                        "typeOrigin": "argument.type"
+                    },
+                    "snippet": {
+                        "startLine": 20,
+                        "highlightLine": 22,
+                        "lines": [
+                            "        $email = $this->users->findEmail($userId);",
+                            "        $this->send($email);",
+                            "        $this->send($email);",
+                            "    }",
+                            "}"
+                        ]
+                    },
+                    "contextTrace": {
+                        "hops": [
+                            {
+                                "kind": "primary",
+                                "location": {
+                                    "file": "src/UserMailer.php",
+                                    "line": 22
+                                },
+                                "summary": "Primary static-analysis finding.",
+                                "symbol": "UserMailer::send($email)",
+                                "ruleIdentifier": "argument.type"
+                            },
+                            {
+                                "kind": "type-origin",
+                                "location": {
+                                    "file": "src/UserMailer.php",
+                                    "line": 22
+                                },
+                                "summary": "Type origin: argument.type.",
+                                "symbol": "string|null",
+                                "ruleIdentifier": "argument.type"
+                            },
+                            {
+                                "kind": "nullable-propagation",
+                                "location": {
+                                    "file": "src/UserMailer.php",
+                                    "line": 22
+                                },
+                                "summary": "Nullable value propagated into a stricter type expectation.",
+                                "symbol": "UserMailer::send($email)",
+                                "ruleIdentifier": "argument.type"
+                            }
+                        ]
+                    },
+                    "rootCauseSummary": "Nullable value reaches a non-null expectation.",
+                    "repairStrategySummary": "Guard against null or fix its source; accept null in the target only if null is valid in the domain.",
+                    "secondaryLocations": [],
+                    "relatedDefinition": {
+                        "file": "src/UserMailer.php",
+                        "line": 11,
+                        "endLine": 15,
+                        "symbol": "UserMailer::send",
+                        "kind": "method",
+                        "snippet": [
+                            "#[Route(path: '/send')] public function send(string $email): void {"
+                        ],
+                        "attributes": [
+                            "Route({\"path\":\"/send\"})"
+                        ]
+                    }
+                },
+                {
+                    "id": "b9f012ed205c0e26c174af31888ec2e86bcd156e",
+                    "message": "Parameter #1 $email of method UserMailer::send() expects string, string|null given.",
+                    "ruleIdentifier": "argument.type",
+                    "location": {
+                        "file": "src/UserMailer.php",
+                        "line": 21
+                    },
+                    "symbolContext": {
+                        "className": "UserMailer",
+                        "methodName": "UserMailer::send",
+                        "propertyName": null,
+                        "functionName": null,
+                        "parameterName": "email",
+                        "expectedType": "string",
+                        "inferredType": "string|null",
+                        "typeOrigin": "argument.type"
+                    },
+                    "snippet": {
+                        "startLine": 19,
+                        "highlightLine": 21,
+                        "lines": [
+                            "    {",
+                            "        $email = $this->users->findEmail($userId);",
+                            "        $this->send($email);",
+                            "        $this->send($email);",
+                            "    }",
+                            "}"
+                        ]
+                    },
+                    "contextTrace": {
+                        "hops": [
+                            {
+                                "kind": "primary",
+                                "location": {
+                                    "file": "src/UserMailer.php",
+                                    "line": 21
+                                },
+                                "summary": "Primary static-analysis finding.",
+                                "symbol": "UserMailer::send($email)",
+                                "ruleIdentifier": "argument.type"
+                            },
+                            {
+                                "kind": "type-origin",
+                                "location": {
+                                    "file": "src/UserMailer.php",
+                                    "line": 21
+                                },
+                                "summary": "Type origin: argument.type.",
+                                "symbol": "string|null",
+                                "ruleIdentifier": "argument.type"
+                            },
+                            {
+                                "kind": "nullable-propagation",
+                                "location": {
+                                    "file": "src/UserMailer.php",
+                                    "line": 21
+                                },
+                                "summary": "Nullable value propagated into a stricter type expectation.",
+                                "symbol": "UserMailer::send($email)",
+                                "ruleIdentifier": "argument.type"
+                            }
+                        ]
+                    },
+                    "rootCauseSummary": "Nullable value reaches a non-null expectation.",
+                    "repairStrategySummary": "Guard against null or fix its source; accept null in the target only if null is valid in the domain.",
+                    "secondaryLocations": [],
+                    "relatedDefinition": {
+                        "file": "src/UserMailer.php",
+                        "line": 11,
+                        "endLine": 15,
+                        "symbol": "UserMailer::send",
+                        "kind": "method",
+                        "snippet": [
+                            "#[Route(path: '/send')] public function send(string $email): void {"
+                        ],
+                        "attributes": [
+                            "Route({\"path\":\"/send\"})"
+                        ]
+                    }
+                }
+            ],
+            "suppressedDuplicateCount": 0
+        },
+        {
+            "clusterId": "a0e52c3096cc",
+            "kind": "nullable-propagation",
+            "ruleIdentifier": "argument.type",
+            "rootCauseSummary": "Nullable value reaches a non-null expectation.",
+            "repairStrategySummary": "Guard against null or fix its source; accept null in the target only if null is valid in the domain.",
+            "confidence": 0.6000000000000001,
+            "affectedFiles": [
+                "src/UserRepository.php:19"
+            ],
+            "representativeIssues": [
+                {
+                    "id": "6a601338069b8ccdbcc98b7a3e950ed3d6158bc6",
+                    "message": "Parameter #1 $id of method UserRepository::findEmail() expects int, int|null given.",
+                    "ruleIdentifier": "argument.type",
+                    "location": {
+                        "file": "src/UserRepository.php",
+                        "line": 19
+                    },
+                    "symbolContext": {
+                        "className": "UserRepository",
+                        "methodName": "UserRepository::findEmail",
+                        "propertyName": null,
+                        "functionName": null,
+                        "parameterName": "id",
+                        "expectedType": "int",
+                        "inferredType": "int|null",
+                        "typeOrigin": "argument.type"
+                    },
+                    "snippet": {
+                        "startLine": 17,
+                        "highlightLine": 19,
+                        "lines": [
+                            "    public function currentEmail(?int $id): ?string",
+                            "    {",
+                            "        return $this->findEmail($id);",
+                            "    }",
+                            "}"
+                        ]
+                    },
+                    "contextTrace": {
+                        "hops": [
+                            {
+                                "kind": "primary",
+                                "location": {
+                                    "file": "src/UserRepository.php",
+                                    "line": 19
+                                },
+                                "summary": "Primary static-analysis finding.",
+                                "symbol": "UserRepository::findEmail($id)",
+                                "ruleIdentifier": "argument.type"
+                            },
+                            {
+                                "kind": "type-origin",
+                                "location": {
+                                    "file": "src/UserRepository.php",
+                                    "line": 19
+                                },
+                                "summary": "Type origin: argument.type.",
+                                "symbol": "int|null",
+                                "ruleIdentifier": "argument.type"
+                            },
+                            {
+                                "kind": "nullable-propagation",
+                                "location": {
+                                    "file": "src/UserRepository.php",
+                                    "line": 19
+                                },
+                                "summary": "Nullable value propagated into a stricter type expectation.",
+                                "symbol": "UserRepository::findEmail($id)",
+                                "ruleIdentifier": "argument.type"
+                            }
+                        ]
+                    },
+                    "rootCauseSummary": "Nullable value reaches a non-null expectation.",
+                    "repairStrategySummary": "Guard against null or fix its source; accept null in the target only if null is valid in the domain.",
+                    "secondaryLocations": [],
+                    "relatedDefinition": {
+                        "file": "src/UserRepository.php",
+                        "line": 12,
+                        "endLine": 15,
+                        "symbol": "UserRepository::findEmail",
+                        "kind": "method",
+                        "snippet": [
+                            "public function findEmail(int $id): ?string {"
+                        ],
+                        "attributes": []
+                    }
+                }
+            ],
+            "suppressedDuplicateCount": 0
+        }
+    ]
 }

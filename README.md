@@ -42,26 +42,45 @@ Paste this into your coding agent's system prompt or context:
 > You are fixing PHPStan issues in this repository.
 > Run `vendor/bin/phpstan analyse --error-format=agent`.
 > Read the TOON envelope.
+> If `summary` contains `incomplete` or `omittedClusters`, there are more issues than the report shows: re-run PHPStan after fixing the reported ones.
+> If you are allowed to edit files and `summary` contains `fixableIssues`, run `vendor/bin/phpstan analyse --fix` first, review the diff, and run `vendor/bin/phpstan analyse --error-format=agent` again. Exit code 0 of `--fix` does not mean that no issues are left.
 > Pick **one cluster** at a time.
 > Use `rootCauseSummary`, `repairStrategySummary`, `symbolContext`, snippets, and `contextTrace` to understand the root cause.
+> If you do not know a rule, read its documentation: `identifierDocs` is the URL, with the `ruleIdentifier` of the issue filled in. Rules of third-party packages may have no page there.
 > Make the **smallest safe code change** that removes the reported issue without changing unrelated behavior.
 > Re-run PHPStan after each change and confirm the cluster disappears before moving on.
 
 Recommended agent loop:
 
-1. Read `summary` — understand total issue count and how many clusters were found.
-2. Pick one cluster — use `kind`, `ruleIdentifier`, and `affectedFiles` to locate it.
-3. Read the representative issue — `symbolContext` and the code snippet show where to act.
-4. Make the smallest safe change, then re-run PHPStan.
-5. Confirm the cluster is gone before picking the next one.
+1. Read `summary` — `totalIssues` counts everything PHPStan reported, `clusters` only the clusters in this report. Two optional entries tell you that there is more:
+   - `omittedClusters` and `omittedIssues`: the report hit `maxClusters`. Fix the reported clusters, then re-run to get the others.
+   - `incomplete: true`: PHPStan hit a PHP syntax error, a crash, an unresolvable symbol or an `ignoreErrors` entry without a message or an identifier, and left out all other errors. Deal with that first, then re-run.
+2. If `summary.fixableIssues` is present and edits are allowed, let PHPStan fix these issues: run `vendor/bin/phpstan analyse --fix`, review the diff, then re-run with `--error-format=agent`. See [below](#phpstan-235-auto-fix-metadata) for what `--fix` changes.
+3. Pick one cluster — use `kind`, `ruleIdentifier`, and `affectedFiles` to locate it.
+4. Read the representative issue — `symbolContext` and the code snippet show where to act.
+5. Make the smallest safe change, then re-run PHPStan.
+6. Confirm the cluster is gone before picking the next one.
 
 When an agent needs JSON instead of TOON (e.g. for structured tool output), set `agentFormat.outputMode: json`.
 
-### PHPStan 2.3 auto-fix metadata
+### PHPStan 2.3.5+ auto-fix metadata
 
 Starting with PHPStan **2.3.5**, a representative issue can include `fixable: true` when PHPStan explicitly provides an automatic AST fix. This also survives conversion from PHPStan's `--error-format=json` exports. The field is **omitted** for older PHPStan versions, non-fixable issues, and unknown fixability. `repairStrategySummary` is an advisory hint, **not** a verified automatic fix.
 
-`phpstan analyse --fix` and `--fix-ignored` belong to **PHPStan itself**, not this formatter. Do not run them as part of a read-only reporting or approval workflow; they can modify source files or ignored-error configuration. Verify diffs and rerun analysis/tests before accepting any fix. The extension stays registered through `extension.neon` for compatibility with PHPStan 2.1+, even though PHPStan 2.3.5 adds optional attribute-based registration.
+The counts also cover issues that the report does not show. They are omitted when they are 0:
+
+- `summary.fixableIssues` — fixable issues in the whole report.
+- `fixableCount` — fixable issues in a cluster.
+- `summary.fixableIgnoredIssues` — errors that are ignored, for example by the baseline, but could be fixed. PHPStan's JSON export has no ignored errors, so a reformatted export never has this count.
+
+`phpstan analyse --fix` and `--fix-ignored` belong to **PHPStan itself**, not this formatter:
+
+- They can modify source files, the PHPStan config and the baseline: `--fix` also removes unmatched `ignoreErrors` entries. Do not run them as part of a read-only reporting or approval workflow. Verify diffs and rerun analysis/tests before accepting any fix.
+- They do not print the agent report, even with `--error-format=agent`. The exception is a PHP syntax error, a crash or an unresolvable symbol that stops the analysis: PHPStan then fixes nothing and prints the report with `incomplete: true`.
+- Their exit code does not tell whether the project is clean. `0` means that every fixable error was fixed; others can remain. `1` means that there was nothing to fix, or that PHPStan could not finish, for example because fixes conflict or because it stopped after 10 rounds. Only the next `analyse --error-format=agent` run shows what is left.
+- `--fix-ignored` changes code whose errors the project has accepted. Use it only on request.
+
+The extension stays registered through `extension.neon` for compatibility with PHPStan 2.1+, even though PHPStan 2.3.5 adds optional attribute-based registration.
 
 ---
 
@@ -135,28 +154,27 @@ That is not refactoring. That is automated panic.
 
 ### What structured output looks like
 
-❌ **bad** (three separate errors, same root cause, no context):
+❌ **bad** (three separate errors, no context):
 
 ```
-src/UserMailer.php:42  — Parameter #1 $email expects string, string|null given.
-src/UserMailer.php:84  — Parameter #1 $email expects string, string|null given.
-src/UserRepository.php:129 — Parameter #1 $id expects int, int|null given.
+src/UserMailer.php:21 — Parameter #1 $email of method UserMailer::send() expects string, string|null given.
+src/UserMailer.php:22 — Parameter #1 $email of method UserMailer::send() expects string, string|null given.
+src/UserRepository.php:19 — Parameter #1 $id of method UserRepository::findEmail() expects int, int|null given.
 ```
 
 Agent reaction: *Make everything nullable?*
 
 No. Bad agent. Sit.
 
-✅ **better** (one cluster, two files, clear repair path):
+✅ **better** (both errors of the mailer in one cluster, clear repair path; the repository gets its own cluster):
 
 ```
 kind: nullable-propagation
 rootCauseSummary: Nullable value reaches a non-null expectation.
-repairStrategySummary: Constrain nullability earlier or widen the target type if the domain allows it.
+repairStrategySummary: Guard against null or fix its source; accept null in the target only if null is valid in the domain.
 affectedFiles:
-  - src/UserMailer.php:42
-  - src/UserMailer.php:84
-  - src/UserRepository.php:129
+  - src/UserMailer.php:21
+  - src/UserMailer.php:22
 ```
 
 Now we can work.
@@ -206,7 +224,7 @@ vendor/bin/phpstan analyse --error-format=agent
 | Option | Default | Description |
 |---|---|---|
 | `outputMode` | `toon` | Serializer: `toon`, `json`, `ndjson`, `markdown`, `compact` |
-| `maxClusters` | `30` | Maximum number of issue clusters in the report |
+| `maxClusters` | `30` | Maximum number of issue clusters in the report; the others are counted in `summary.omittedClusters` and `summary.omittedIssues` |
 | `maxIssuesPerCluster` | `3` | Representative issues shown per cluster |
 | `snippetLinesBefore` | `2` | Source context lines before the reported line |
 | `snippetLinesAfter` | `3` | Source context lines after the reported line |
@@ -235,7 +253,7 @@ Then a plain `vendor/bin/phpstan analyse` is enough. The report gets an advisory
 file-specific PHPStan issues ─► their files (deduplicated) ─► ApplicableRuleResolver (itp-context) ─► one notice per rule id
 ```
 
-- A green run gets no notices. An issue in a file without `#[Rule]` gets none either, and neither does a file-independent PHPStan error (for example an unmatched `ignoreErrors` pattern). A full `phpstan analyse` with one issue in `TokenParser.php` reports only the rules of `TokenParser.php`, not every rule of the project.
+- A green run gets no notices. An issue in a file without `#[Rule]` gets none either, and neither does a file-independent PHPStan error (for example a crash). An unmatched `ignoreErrors` entry without a `path` is file-independent before PHPStan 2.3.5; since then PHPStan reports it at its line in the config file, which has no rules either. A full `phpstan analyse` with one issue in `TokenParser.php` reports only the rules of `TokenParser.php`, not every rule of the project.
 - Each rule is reported **once**, however many files with issues carry it. A notice has the id `architecture[<rule id>]`, the rule statement as title, the first three annotated symbols of the affected files (`+N more`) and the rule's `changeGuidance` in the message, and the rule's `refs`. It has no separate `subject`; the rule id is in the id.
 - Notices are advisory: they never count as issues, never change error identifiers and never change the exit code. Real PHPStan errors still exit `1`.
 - The notices are computed from the errors of the report itself, so warm-cache runs produce identical notices. There is no Git diff, no state file, no collector and no hook.
@@ -247,31 +265,31 @@ file-specific PHPStan issues ─► their files (deduplicated) ─► Applicable
 
 ### Context-rich representative issue example
 
-When `includeDocblock` and `includeRelatedDefinition` are enabled, representative issues can include compact symbol context without expanding entire source files:
+When `includeDocblock` and `includeRelatedDefinition` are enabled, representative issues can include compact symbol context without expanding entire source files. An excerpt:
 
 ```json
 {
-  "message": "Parameter #1 $email expects string, string|null given.",
+  "message": "Parameter #1 $email of method UserMailer::send() expects string, string|null given.",
   "location": {
     "file": "src/UserMailer.php",
-    "line": 42
+    "line": 22
   },
   "symbolContext": {
     "className": "UserMailer",
-    "methodName": "send",
+    "methodName": "UserMailer::send",
     "parameterName": "email",
     "expectedType": "string",
     "inferredType": "string|null"
   },
-  "docblock": "/** Sends an email to a verified recipient. */",
+  "docblock": "/** Sends the mail and one reminder. */",
   "relatedDefinition": {
     "file": "src/UserMailer.php",
-    "line": 16,
-    "endLine": 20,
+    "line": 11,
+    "endLine": 15,
     "symbol": "UserMailer::send",
     "kind": "method",
     "snippet": [
-      "#[Route(path: '/send')] public function send(string $email): void"
+      "#[Route(path: '/send')] public function send(string $email): void {"
     ],
     "attributes": [
       "Route({\"path\":\"/send\"})"
@@ -280,7 +298,7 @@ When `includeDocblock` and `includeRelatedDefinition` are enabled, representativ
 }
 ```
 
-`relatedDefinition.line` is the parser start line (including attributes when present), and `relatedDefinition.endLine` is the inclusive parser end line so agents can run commands like `sed -n '16,20p' src/UserMailer.php`. If a docblock or related declaration cannot be resolved conservatively, the corresponding enabled field is emitted as `null`. Both fields respect `redactPatterns` and the token-budget reducer may remove them before shrinking root-cause and repair-strategy summaries.
+`relatedDefinition.line` is the parser start line (including attributes when present), and `relatedDefinition.endLine` is the inclusive parser end line so agents can run commands like `sed -n '11,15p' src/UserMailer.php`. `docblock` belongs to the declaration that contains the reported line, `relatedDefinition` to the symbol that the issue is about. If a docblock or related declaration cannot be resolved conservatively, the corresponding enabled field is emitted as `null`. Both fields respect `redactPatterns` and the token-budget reducer may remove them before shrinking root-cause and repair-strategy summaries.
 
 ---
 
@@ -320,19 +338,85 @@ Rerun PHPStan after each fix.
 
 ## 📐 Envelope shape (TOON)
 
+This is the report for the three errors above with `maxClusters: 1` and `maxIssuesPerCluster: 1`; only the paths are shortened. `/examples/` has the report with the default options in every output mode.
+
 ```text
 tool: phpstan-agent-format
-phpstanVersion: 2.1.50
+phpstanVersion: 2.4.1
 summary:
   totalIssues: 3
   clusters: 1
-  suppressedDuplicates: 2
+  suppressedDuplicates: 1
   tokenStats:
-    estimatedTokens: 420
+    estimatedTokens: 551
     tokenBudget: 12000
     wasReduced: false
-clusters[1]{clusterId,kind,ruleIdentifier,rootCauseSummary,repairStrategySummary,confidence,affectedFiles,representativeIssues,suppressedDuplicateCount}:
-  6fdafecf6214,nullable-propagation,argument.type,Nullable value reaches a non-null expectation.,Constrain nullability earlier or widen the target type to accept null.,0.7,[3]: src/UserMailer.php:42 src/UserMailer.php:84 src/UserRepository.php:129,[0]:,2
+  omittedClusters: 1
+  omittedIssues: 1
+identifierDocs: "https://phpstan.org/error-identifiers/{ruleIdentifier}"
+clusters[1]:
+  - clusterId: 431dea981fff
+    kind: nullable-propagation
+    ruleIdentifier: argument.type
+    rootCauseSummary: Nullable value reaches a non-null expectation.
+    repairStrategySummary: Guard against null or fix its source; accept null in the target only if null is valid in the domain.
+    confidence: 0.65
+    affectedFiles[2]: "src/UserMailer.php:21","src/UserMailer.php:22"
+    representativeIssues[1]:
+      - id: 48af307e3a7a91401066d13b6bfbb970b14d012c
+        message: "Parameter #1 $email of method UserMailer::send() expects string, string|null given."
+        ruleIdentifier: argument.type
+        location:
+          file: src/UserMailer.php
+          line: 22
+        symbolContext:
+          className: UserMailer
+          methodName: "UserMailer::send"
+          propertyName: null
+          functionName: null
+          parameterName: email
+          expectedType: string
+          inferredType: string|null
+          typeOrigin: argument.type
+        snippet:
+          startLine: 20
+          highlightLine: 22
+          lines[5]: "        $email = $this->users->findEmail($userId);","        $this->send($email);","        $this->send($email);","    }","}"
+        contextTrace:
+          hops[3]:
+            - kind: primary
+              location:
+                file: src/UserMailer.php
+                line: 22
+              summary: Primary static-analysis finding.
+              symbol: "UserMailer::send($email)"
+              ruleIdentifier: argument.type
+            - kind: type-origin
+              location:
+                file: src/UserMailer.php
+                line: 22
+              summary: "Type origin: argument.type."
+              symbol: string|null
+              ruleIdentifier: argument.type
+            - kind: nullable-propagation
+              location:
+                file: src/UserMailer.php
+                line: 22
+              summary: Nullable value propagated into a stricter type expectation.
+              symbol: "UserMailer::send($email)"
+              ruleIdentifier: argument.type
+        rootCauseSummary: Nullable value reaches a non-null expectation.
+        repairStrategySummary: Guard against null or fix its source; accept null in the target only if null is valid in the domain.
+        secondaryLocations[0]:
+        relatedDefinition:
+          file: src/UserMailer.php
+          line: 11
+          endLine: 15
+          symbol: "UserMailer::send"
+          kind: method
+          snippet[1]: "#[Route(path: '/send')] public function send(string $email): void {"
+          attributes[1]: "Route({\"path\":\"/send\"})"
+    suppressedDuplicateCount: 1
 ```
 
 ## 📐 Envelope shape (JSON)
@@ -341,47 +425,128 @@ Representative issues include structured repair hints inside `symbolContext`, in
 
 ```json
 {
-  "tool": "phpstan-agent-format",
-  "phpstanVersion": "2.1.50",
-  "summary": {
-    "totalIssues": 3,
-    "clusters": 1,
-    "suppressedDuplicates": 2,
-    "tokenStats": {
-      "estimatedTokens": 420,
-      "tokenBudget": 12000,
-      "wasReduced": false
-    }
-  },
-  "clusters": [
-    {
-      "clusterId": "6fdafecf6214",
-      "kind": "nullable-propagation",
-      "ruleIdentifier": "argument.type",
-      "rootCauseSummary": "Nullable value reaches a non-null expectation.",
-      "repairStrategySummary": "Constrain nullability earlier or widen the target type to accept null.",
-      "confidence": 0.7,
-      "affectedFiles": ["src/UserMailer.php:42", "src/UserMailer.php:84", "src/UserRepository.php:129"],
-      "representativeIssues": [
+    "tool": "phpstan-agent-format",
+    "phpstanVersion": "2.4.1",
+    "summary": {
+        "totalIssues": 3,
+        "clusters": 1,
+        "suppressedDuplicates": 1,
+        "tokenStats": {
+            "estimatedTokens": 551,
+            "tokenBudget": 12000,
+            "wasReduced": false
+        },
+        "omittedClusters": 1,
+        "omittedIssues": 1
+    },
+    "identifierDocs": "https://phpstan.org/error-identifiers/{ruleIdentifier}",
+    "clusters": [
         {
-          "id": "a1b2c3d4",
-          "message": "Parameter #1 $email expects string, string|null given.",
-          "ruleIdentifier": "argument.type",
-          "location": { "file": "src/UserMailer.php", "line": 42 },
-          "symbolContext": {
-            "className": "UserMailer",
-            "methodName": "send",
-            "parameterName": "$email",
-            "expectedType": "string",
-            "inferredType": "string|null"
-          }
+            "clusterId": "431dea981fff",
+            "kind": "nullable-propagation",
+            "ruleIdentifier": "argument.type",
+            "rootCauseSummary": "Nullable value reaches a non-null expectation.",
+            "repairStrategySummary": "Guard against null or fix its source; accept null in the target only if null is valid in the domain.",
+            "confidence": 0.65,
+            "affectedFiles": [
+                "src/UserMailer.php:21",
+                "src/UserMailer.php:22"
+            ],
+            "representativeIssues": [
+                {
+                    "id": "48af307e3a7a91401066d13b6bfbb970b14d012c",
+                    "message": "Parameter #1 $email of method UserMailer::send() expects string, string|null given.",
+                    "ruleIdentifier": "argument.type",
+                    "location": {
+                        "file": "src/UserMailer.php",
+                        "line": 22
+                    },
+                    "symbolContext": {
+                        "className": "UserMailer",
+                        "methodName": "UserMailer::send",
+                        "propertyName": null,
+                        "functionName": null,
+                        "parameterName": "email",
+                        "expectedType": "string",
+                        "inferredType": "string|null",
+                        "typeOrigin": "argument.type"
+                    },
+                    "snippet": {
+                        "startLine": 20,
+                        "highlightLine": 22,
+                        "lines": [
+                            "        $email = $this->users->findEmail($userId);",
+                            "        $this->send($email);",
+                            "        $this->send($email);",
+                            "    }",
+                            "}"
+                        ]
+                    },
+                    "contextTrace": {
+                        "hops": [
+                            {
+                                "kind": "primary",
+                                "location": {
+                                    "file": "src/UserMailer.php",
+                                    "line": 22
+                                },
+                                "summary": "Primary static-analysis finding.",
+                                "symbol": "UserMailer::send($email)",
+                                "ruleIdentifier": "argument.type"
+                            },
+                            {
+                                "kind": "type-origin",
+                                "location": {
+                                    "file": "src/UserMailer.php",
+                                    "line": 22
+                                },
+                                "summary": "Type origin: argument.type.",
+                                "symbol": "string|null",
+                                "ruleIdentifier": "argument.type"
+                            },
+                            {
+                                "kind": "nullable-propagation",
+                                "location": {
+                                    "file": "src/UserMailer.php",
+                                    "line": 22
+                                },
+                                "summary": "Nullable value propagated into a stricter type expectation.",
+                                "symbol": "UserMailer::send($email)",
+                                "ruleIdentifier": "argument.type"
+                            }
+                        ]
+                    },
+                    "rootCauseSummary": "Nullable value reaches a non-null expectation.",
+                    "repairStrategySummary": "Guard against null or fix its source; accept null in the target only if null is valid in the domain.",
+                    "secondaryLocations": [],
+                    "relatedDefinition": {
+                        "file": "src/UserMailer.php",
+                        "line": 11,
+                        "endLine": 15,
+                        "symbol": "UserMailer::send",
+                        "kind": "method",
+                        "snippet": [
+                            "#[Route(path: '/send')] public function send(string $email): void {"
+                        ],
+                        "attributes": [
+                            "Route({\"path\":\"/send\"})"
+                        ]
+                    }
+                }
+            ],
+            "suppressedDuplicateCount": 1
         }
-      ],
-      "suppressedDuplicateCount": 2
-    }
-  ]
+    ]
 }
 ```
+
+`identifierDocs` is the URL pattern of PHPStan's rule documentation. It is only present if an issue in the report has an identifier.
+
+An issue has `ignorable: false` if PHPStan does not allow it to be ignored; no ignore comment or baseline entry can hide it. Otherwise the field is omitted.
+
+An error inside a trait is located in the trait file. PHPStan can report it once per class that uses the trait. These issues share one cluster, and a `trait-context` hop in `contextTrace` names the class.
+
+Errors without a file, such as a crash of PHPStan, have the synthetic location `unknown.php:1`. It is not listed in `affectedFiles`.
 
 ---
 
@@ -394,16 +559,38 @@ First-pass clustering groups by:
 - same file + nearby line bucket
 - same type-origin hint
 
-Cluster kinds include:
+PHPStan reports an error inside a trait once per class that uses the trait. For these errors the exact line and the message without that class replace the line bucket and the symbol, so the repeated reports share one cluster.
 
-- 🔴 nullable propagation
-- 🟡 missing type declaration
-- 🟠 generic/template drift
-- 🟣 array shape drift
-- 🔵 undefined member from inferred type
-- ⚪ invalid offset access
-- 🟤 stale ignore/baseline noise
-- ⚫ fallback: repeated same-rule same-symbol
+The PHPStan error identifier decides the cluster kind where possible, the message otherwise. `rootCauseSummary` and `repairStrategySummary` come from the same table, so they fit the kind:
+
+| `kind` | Meaning |
+|---|---|
+| `nullable-propagation` | null reaches a target that does not accept it |
+| `redundant-null-handling` | the outcome of `??`, `isset()`, `empty()` or `?->` is already known |
+| `invalid-null-syntax` | PHP does not allow, or deprecates, this nullable type or use of `?->` |
+| `known-condition` | a condition is always true or always false |
+| `too-wide-type` | a declared type contains a part that is never used |
+| `value-range-mismatch` | a value can be outside the declared `int<…>` or `float<…>` range |
+| `dead-code` | code has no effect or cannot be reached, or a value is never used |
+| `discarded-result` | the return value of a `#[NoDiscard]` call is not used |
+| `missing-return` | not every code path returns a value |
+| `missing-override-attribute` | a declaration overrides another one without `#[\Override]` |
+| `purity-contract` | the code does not match its purity tag, or the one of its parent |
+| `throws-contract` | the `@throws` tag does not match the thrown exceptions |
+| `deprecated-usage` | the code uses something deprecated |
+| `debug-output` | `PHPStan\dumpType()` or a similar debug call is left in the code |
+| `missing-type-declaration` | a type declaration is missing |
+| `generic-template-drift` | generic or template arguments do not match |
+| `array-shape-drift` | array shapes do not match |
+| `undefined-member-from-inferred-type` | the inferred type has no such method, property or constant |
+| `undefined-variable` | the variable is not defined |
+| `invalid-offset-access` | the inferred type has no such offset |
+| `stale-ignore-noise` | an `ignoreErrors` or baseline entry or a `@phpstan-ignore` comment no longer matches, or its `count` is wrong |
+| `invalid-ignore-comment` | a `@phpstan-ignore` comment is malformed or lacks an identifier or a reason |
+| `syntax-error` | PHP cannot parse the file (`summary.incomplete`) |
+| `phpstan-internal-error` | PHPStan or an extension crashed (`summary.incomplete`) |
+| `unresolvable-symbol` | PHPStan cannot find a class, function, constant or other symbol (with `summary.incomplete` if this stopped the analysis) |
+| `same-rule-same-symbol` | fallback for everything else |
 
 ---
 
@@ -449,7 +636,11 @@ See `/examples/`:
 If you already produce `phpstan --error-format=json`, reformat that payload without rebuilding your pipeline:
 
 ```php
-$result = AgentErrorFormatter::formatPhpstanJsonExport($jsonString, $config);
+use Voku\PhpstanAgentFormat\Formatter\AgentErrorFormatter;
+
+$result = (new AgentErrorFormatter(['outputMode' => 'json']))->formatPhpstanJsonExport($jsonString);
 ```
+
+Capture only stdout (`> phpstan.json`, not `> phpstan.json 2>&1`): PHPStan writes the JSON there and its notes and warnings to stderr. Text before and after the JSON is skipped if it gets into the capture.
 
 The repository CI dogfoods both modes: PHPStan runs once with the default formatter, once with `--error-format=agent`, and again against committed fixture configs that exercise the agent envelope on real output.

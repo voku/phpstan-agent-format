@@ -86,28 +86,27 @@ It includes compact context traces. 🗺️
 
 It gives the agent something closer to a repair plan instead of a wall of terminal sadness. 🎯
 
-❌ **bad** (three separate errors, same root cause, no context):
+❌ **bad** (three separate errors, no context):
 
 ```
-src/UserMailer.php:42  — Parameter #1 $email expects string, string|null given.
-src/UserMailer.php:84  — Parameter #1 $email expects string, string|null given.
-src/UserRepository.php:129 — Parameter #1 $id expects int, int|null given.
+src/UserMailer.php:21 — Parameter #1 $email of method UserMailer::send() expects string, string|null given.
+src/UserMailer.php:22 — Parameter #1 $email of method UserMailer::send() expects string, string|null given.
+src/UserRepository.php:19 — Parameter #1 $id of method UserRepository::findEmail() expects int, int|null given.
 ```
 
 Agent reaction: *Make everything nullable?*
 
 No. Bad agent. Sit. 🐕
 
-✅ **better** (one cluster, two files, clear repair path):
+✅ **better** (both errors of the mailer in one cluster, clear repair path; the repository gets its own cluster):
 
 ```
 kind: nullable-propagation
 rootCauseSummary: Nullable value reaches a non-null expectation.
-repairStrategySummary: Constrain nullability earlier or widen the target type if the domain allows it.
+repairStrategySummary: Guard against null or fix its source; accept null in the target only if null is valid in the domain.
 affectedFiles:
-  - src/UserMailer.php:42
-  - src/UserMailer.php:84
-  - src/UserRepository.php:129
+  - src/UserMailer.php:21
+  - src/UserMailer.php:22
 ```
 
 Now we can work. 🛠️
@@ -198,6 +197,8 @@ Fix root causes instead of patching duplicates.
 Keep changes minimal and preserve behavior.
 Rerun PHPStan after each fix.
 ```
+
+PHPStan 2.3.5+ can fix some issues itself, and the report counts them as `fixableIssues`. If your agent is allowed to edit files, let it run `vendor/bin/phpstan analyse --fix` first, review the diff, and create the report again. Exit code 0 of `--fix` does not mean that no issues are left.
 
 ## ⚙️ Good defaults, but still configurable
 

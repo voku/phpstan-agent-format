@@ -4,10 +4,29 @@ declare(strict_types=1);
 
 namespace Voku\PhpstanAgentFormat\Dto;
 
+/**
+ * @phpstan-type AgentIssueArray array{
+ *     id: string,
+ *     message: string,
+ *     ruleIdentifier: ?string,
+ *     location: array{file: string, line: int},
+ *     symbolContext: array{className: ?string, methodName: ?string, propertyName: ?string, functionName: ?string, parameterName: ?string, expectedType: ?string, inferredType: ?string, typeOrigin: ?string},
+ *     snippet: array{startLine: int, highlightLine: int, lines: list<string>},
+ *     contextTrace: array{hops: list<array{kind:string,location: array{file: string, line: int}, summary: string, symbol: ?string, ruleIdentifier: ?string}>},
+ *     rootCauseSummary: string,
+ *     repairStrategySummary: string,
+ *     secondaryLocations: list<array{file: string, line: int}>,
+ *     fixable?: bool,
+ *     ignorable?: false,
+ *     docblock?: ?string,
+ *     relatedDefinition?: array{file:string,line:int,endLine:int|null,symbol:string,kind:string,snippet:list<string>,attributes:list<string>}|null
+ * }
+ */
 final readonly class AgentIssue
 {
     /**
      * @param list<FileLocation> $secondaryLocations
+     * @param ?string $traitUser class for which PHPStan reports an error inside a trait, once per class that uses it; not part of the report
      */
     public function __construct(
         public string $id,
@@ -24,25 +43,13 @@ final readonly class AgentIssue
         public bool $exposeRelatedDefinition = false,
         public ?RelatedDefinition $relatedDefinition = null,
         public bool $fixable = false,
+        public bool $ignorable = true,
+        public ?string $traitUser = null,
     ) {
     }
 
     /**
-     * @return array{
-     *     id: string,
-     *     message: string,
-     *     ruleIdentifier: ?string,
-     *     location: array{file: string, line: int},
-     *     symbolContext: array{className: ?string, methodName: ?string, propertyName: ?string, functionName: ?string, parameterName: ?string, expectedType: ?string, inferredType: ?string, typeOrigin: ?string},
-     *     snippet: array{startLine: int, highlightLine: int, lines: list<string>},
-     *     contextTrace: array{hops: list<array{kind:string,location: array{file: string, line: int}, summary: string, symbol: ?string, ruleIdentifier: ?string}>},
-     *     rootCauseSummary: string,
-     *     repairStrategySummary: string,
-     *     secondaryLocations: list<array{file: string, line: int}>,
-     *     fixable?: bool,
-     *     docblock?: ?string,
-     *     relatedDefinition?: array{file:string,line:int,endLine:int|null,symbol:string,kind:string,snippet:list<string>,attributes:list<string>}|null
-     * }
+     * @return AgentIssueArray
      */
     public function toArray(): array
     {
@@ -66,6 +73,10 @@ final readonly class AgentIssue
 
         if ($this->fixable) {
             $result['fixable'] = true;
+        }
+
+        if (!$this->ignorable) {
+            $result['ignorable'] = false;
         }
 
         if ($this->exposeDocblock) {
@@ -98,6 +109,8 @@ final readonly class AgentIssue
             exposeRelatedDefinition: $this->exposeRelatedDefinition,
             relatedDefinition: $this->relatedDefinition,
             fixable: $this->fixable,
+            ignorable: $this->ignorable,
+            traitUser: $this->traitUser,
         );
     }
 
@@ -118,6 +131,8 @@ final readonly class AgentIssue
             exposeRelatedDefinition: $this->exposeRelatedDefinition,
             relatedDefinition: null,
             fixable: $this->fixable,
+            ignorable: $this->ignorable,
+            traitUser: $this->traitUser,
         );
     }
 
@@ -138,6 +153,8 @@ final readonly class AgentIssue
             exposeRelatedDefinition: $this->exposeRelatedDefinition,
             relatedDefinition: $this->relatedDefinition,
             fixable: $this->fixable,
+            ignorable: $this->ignorable,
+            traitUser: $this->traitUser,
         );
     }
 }

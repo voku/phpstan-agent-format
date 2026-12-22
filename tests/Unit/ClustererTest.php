@@ -70,6 +70,81 @@ final class ClustererTest
         );
         $digitGenericClusters = $clusterer->cluster([$digitGenericMismatch]);
         TestCase::assertSame('generic-template-drift', $digitGenericClusters[0]->kind, 'Generic drift detection should allow digits in type identifiers.');
+
+        $unmatchedIgnore = self::issue('i', 40, 'Ignored error pattern #foo# in path /tmp/a.php was not matched in reported errors.', 'ignore.unmatched', 'ignore.unmatched');
+        $ignoreCount = self::issue('j', 41, 'Ignored error pattern #bar# in path /tmp/a.php is expected to occur 1 time, but occurred 2 times.', 'ignore.count', 'ignore.count');
+        TestCase::assertSame(2, count($clusterer->cluster([$unmatchedIgnore, $ignoreCount])), 'Ignore problems with different repair strategies must not share a cluster.');
+
+        $limitedClusterer = new IssueClusterer(AgentFormatConfig::fromParameters(['maxClusters' => 2]));
+        TestCase::assertSame(2, count($limitedClusterer->cluster([$issueA, $nonObjectMethod, $offsetAccess])), 'cluster() applies maxClusters.');
+
+        self::assertTraitErrorsShareAClusterAcrossUsingClasses($clusterer);
+    }
+
+    private static function assertTraitErrorsShareAClusterAcrossUsingClasses(IssueClusterer $clusterer): void
+    {
+        $return = 'Method %s::broken() should return int but returns string.';
+        $issues = [];
+        foreach (['A', 'B', 'C'] as $class) {
+            $issues[] = self::traitIssue($class, $class . '1', 14, sprintf($return, $class), 'return.type', new SymbolContext($class, $class . '::broken', null, null, null, 'int', 'string', 'return.type'));
+        }
+
+        $clusters = $clusterer->cluster($issues);
+        TestCase::assertSame(1, count($clusters), 'One error in a trait is one cluster, however many classes use the trait.');
+        TestCase::assertSame(3, count($clusters[0]->representativeIssues) + $clusters[0]->suppressedDuplicateCount, 'The error of each using class is counted.');
+        TestCase::assertSame(['/tmp/T.php:14'], $clusters[0]->affectedFiles, 'The trait is the only place to repair.');
+
+        $sameLine = self::traitIssue('A', 'A2', 14, 'Call to an undefined method A::foo().', 'method.notFound', new SymbolContext('A', 'A::foo', null, null, null, null, null, 'method.notFound'));
+        $sameLineOtherMethod = self::traitIssue('A', 'A3', 14, 'Call to an undefined method A::bar().', 'method.notFound', new SymbolContext('A', 'A::bar', null, null, null, null, null, 'method.notFound'));
+        $nextLine = self::traitIssue('A', 'A4', 15, sprintf($return, 'A'), 'return.type', new SymbolContext('A', 'A::broken', null, null, null, 'int', 'string', 'return.type'));
+        TestCase::assertSame(4, count($clusterer->cluster([...$issues, $sameLine, $sameLineOtherMethod, $nextLine])), 'Other members and other lines of the trait keep their own clusters.');
+
+        $missingClasses = $undefinedMethods = $constructorCalls = $functionCalls = [];
+        foreach (['A', 'B'] as $class) {
+            foreach (['strlen', 'ord'] as $function) {
+                $functionCalls[] = self::traitIssue($class, $class . $function, 19, sprintf('Parameter #1 of function %s expects string, int given.', $function), 'argument.type', new SymbolContext(null, null, null, null, null, 'string', 'int', 'argument.type'));
+            }
+            foreach (['AX', 'AY'] as $other) {
+                $missingClasses[] = self::traitIssue($class, $class . $other, 16, sprintf('Instantiated class %s not found.', $other), 'class.notFound', new SymbolContext($other, null, null, null, null, null, null, 'class.notFound'));
+                $undefinedMethods[] = self::traitIssue($class, $class . $other, 17, sprintf('Call to an undefined method %s::foo().', $other), 'method.notFound', new SymbolContext($other, $other . '::foo', null, null, null, null, null, 'method.notFound'));
+            }
+            $constructorCalls[] = self::traitIssue($class, $class, 18, sprintf('Parameter #1 $x of class %s constructor expects int, string given.', $class), 'argument.type', new SymbolContext($class, null, null, null, 'x', 'int', 'string', 'argument.type'));
+        }
+        TestCase::assertSame([['AX', 'AX'], ['AY', 'AY']], self::classesPerCluster($missingClasses), 'Two missing classes on one line of a trait are two errors.');
+        TestCase::assertSame([['AX', 'AX'], ['AY', 'AY']], self::classesPerCluster($undefinedMethods), 'Methods with the same name in two classes are two errors.');
+        TestCase::assertSame([['A', 'B']], self::classesPerCluster($constructorCalls), 'Another using class is not another error.');
+        TestCase::assertSame(2, count($clusterer->cluster($functionCalls)), 'Errors on one line that differ only in the function are two errors.');
+    }
+
+    /**
+     * @param list<AgentIssue> $issues
+     * @return list<list<?string>>
+     */
+    private static function classesPerCluster(array $issues): array
+    {
+        $clusterer = new IssueClusterer(AgentFormatConfig::fromParameters(['maxIssuesPerCluster' => 10]));
+        $classes = [];
+        foreach ($clusterer->cluster($issues) as $cluster) {
+            $classes[] = array_map(static fn (AgentIssue $issue): ?string => $issue->symbolContext->className, $cluster->representativeIssues);
+        }
+        sort($classes);
+
+        return $classes;
+    }
+
+    private static function traitIssue(string $traitUser, string $id, int $line, string $message, string $ruleIdentifier, SymbolContext $symbolContext): AgentIssue
+    {
+        return new AgentIssue(
+            id: $id,
+            message: $message,
+            ruleIdentifier: $ruleIdentifier,
+            location: new FileLocation('/tmp/T.php', $line),
+            symbolContext: $symbolContext,
+            snippet: new CodeSnippet($line, $line, ['foo();']),
+            contextTrace: new ContextTrace([]),
+            fixHint: new FixHint('cause', 'repair'),
+            traitUser: $traitUser,
+        );
     }
 
     private static function issue(

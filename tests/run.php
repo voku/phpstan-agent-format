@@ -7,6 +7,7 @@ require_once __DIR__ . '/bootstrap.php';
 $tests = [
     ['Voku\\PhpstanAgentFormat\\Tests\\Unit\\DtoTest', 'run'],
     ['Voku\\PhpstanAgentFormat\\Tests\\Unit\\ClustererTest', 'run'],
+    ['Voku\\PhpstanAgentFormat\\Tests\\Unit\\IssueClassifierTest', 'run'],
     ['Voku\\PhpstanAgentFormat\\Tests\\Unit\\IssueNormalizerTest', 'run'],
     ['Voku\\PhpstanAgentFormat\\Tests\\Unit\\TokenBudgetReducerTest', 'run'],
     ['Voku\\PhpstanAgentFormat\\Tests\\Unit\\PhpSymbolScannerTest', 'run'],
@@ -14,6 +15,7 @@ $tests = [
     ['Voku\\PhpstanAgentFormat\\Tests\\Unit\\ArchitectureNoticeBuilderTest', 'run'],
     ['Voku\\PhpstanAgentFormat\\Tests\\Unit\\PhpstanJsonExportIngestorTest', 'run'],
     ['Voku\\PhpstanAgentFormat\\Tests\\Unit\\PhpstanFixabilityTest', 'run'],
+    ['Voku\\PhpstanAgentFormat\\Tests\\Unit\\PhpstanTipHintsTest', 'run'],
     ['Voku\\PhpstanAgentFormat\\Tests\\Unit\\SerializerTest', 'run'],
     ['Voku\\PhpstanAgentFormat\\Tests\\Integration\\FormatterIntegrationTest', 'run'],
     ['Voku\\PhpstanAgentFormat\\Tests\\Integration\\PhpstanCliBlindSpotMatrixTest', 'run'],
@@ -23,6 +25,10 @@ $tests = [
     ['Voku\\PhpstanAgentFormat\\Tests\\Integration\\PhpstanCliFixtureMatrixTest', 'run'],
     ['Voku\\PhpstanAgentFormat\\Tests\\Integration\\PhpstanJsonExportIntegrationTest', 'run'],
     ['Voku\\PhpstanAgentFormat\\Tests\\Integration\\PhpstanCliFixabilityIntegrationTest', 'run'],
+    ['Voku\\PhpstanAgentFormat\\Tests\\Integration\\PhpstanCliTraitErrorIntegrationTest', 'run'],
+    ['Voku\\PhpstanAgentFormat\\Tests\\Integration\\PhpstanCliIgnoreErrorsIntegrationTest', 'run'],
+    ['Voku\\PhpstanAgentFormat\\Tests\\Integration\\PhpstanCliIncompleteResultIntegrationTest', 'run'],
+    ['Voku\\PhpstanAgentFormat\\Tests\\Integration\\PhpstanCliIdentifierFamiliesIntegrationTest', 'run'],
     ['Voku\\PhpstanAgentFormat\\Tests\\Integration\\PhpstanReportParityIntegrationTest', 'run'],
     ['Voku\\PhpstanAgentFormat\\Tests\\Integration\\PhpstanReducedReportParityIntegrationTest', 'run'],
 ];

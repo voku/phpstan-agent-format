@@ -154,7 +154,7 @@ final class PhpSymbolScanner
         $declarations[] = [
             'file' => $classFile,
             'line' => $class->line ?? 0,
-            'endLine' => $this->normalizeEndLine($class->line ?? 0, $class->endLine ?? null),
+            'endLine' => $this->normalizeEndLine($class->line ?? 0, $class->endLine),
             'symbol' => $class->name,
             'kind' => $kind,
             'attributes' => $this->attributeLabels($class->attributes),
@@ -179,7 +179,7 @@ final class PhpSymbolScanner
         return [
             'file' => $function->file ?? '',
             'line' => $function->line ?? 0,
-            'endLine' => $this->normalizeEndLine($function->line ?? 0, $function->endLine ?? null),
+            'endLine' => $this->normalizeEndLine($function->line ?? 0, $function->endLine),
             'symbol' => $className !== null ? $className . '::' . $function->name : $function->name,
             'kind' => $kind,
             'attributes' => $this->functionAttributeLabels($function),
@@ -194,7 +194,7 @@ final class PhpSymbolScanner
         return [
             'file' => $property->file ?? $classFile,
             'line' => $property->line ?? 0,
-            'endLine' => $this->normalizeEndLine($property->line ?? 0, $property->endLine ?? null),
+            'endLine' => $this->normalizeEndLine($property->line ?? 0, $property->endLine),
             'symbol' => $className . '::$' . $property->name,
             'kind' => 'property',
             'attributes' => $this->attributeLabels($property->attributes),
@@ -209,7 +209,7 @@ final class PhpSymbolScanner
         return [
             'file' => $constant->file ?? $classFile,
             'line' => $constant->line ?? 0,
-            'endLine' => $this->normalizeEndLine($constant->line ?? 0, $constant->endLine ?? null),
+            'endLine' => $this->normalizeEndLine($constant->line ?? 0, $constant->endLine),
             'symbol' => $className !== null ? $className . '::' . $constant->name : $constant->name,
             'kind' => 'constant',
             'attributes' => $this->attributeLabels($constant->attributes),

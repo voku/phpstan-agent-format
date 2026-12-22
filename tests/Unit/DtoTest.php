@@ -12,7 +12,9 @@ use Voku\PhpstanAgentFormat\Dto\FileLocation;
 use Voku\PhpstanAgentFormat\Dto\RelatedDefinition;
 use Voku\PhpstanAgentFormat\Dto\FixHint;
 use Voku\PhpstanAgentFormat\Dto\Notice;
+use Voku\PhpstanAgentFormat\Dto\PresentationResult;
 use Voku\PhpstanAgentFormat\Dto\SymbolContext;
+use Voku\PhpstanAgentFormat\Dto\TokenStats;
 use Voku\PhpstanAgentFormat\Dto\TraceHop;
 use Voku\PhpstanAgentFormat\Tests\Support\TestCase;
 
@@ -45,6 +47,16 @@ final class DtoTest
 
         $rangedRelatedDefinition = new RelatedDefinition('/tmp/a.php', 5, 'Foo::bar', 'method', ['public function bar(): void {'], ['Attr'], 8);
         TestCase::assertSame(8, $rangedRelatedDefinition->toArray()['endLine'], 'Related definition serialization should include optional endLine when provided.');
+
+        $presentation = new PresentationResult('tool', '2.4.1', 9, 0, [], new TokenStats(0, 1, false), omittedClusters: 2, omittedIssues: 5, incomplete: true, fixableIssues: 4, fixableIgnoredIssues: 3);
+        foreach ([$presentation, $presentation->withClusters([], 1, new TokenStats(0, 1, true)), $presentation->withNotices([new Notice('n1', 'title', 'message')], new TokenStats(0, 1, true))] as $copy) {
+            $summary = $copy->toArray()['summary'];
+            TestCase::assertSame(
+                [true, 2, 5, 4, 3],
+                [$summary['incomplete'] ?? null, $summary['omittedClusters'] ?? null, $summary['omittedIssues'] ?? null, $summary['fixableIssues'] ?? null, $summary['fixableIgnoredIssues'] ?? null],
+                'Budget reduction must not hide that the report leaves out issues or that PHPStan can fix some.',
+            );
+        }
 
         $redact = static fn (string $value): string => str_replace(['secret-a', 'secret-b'], '[redacted]', $value);
         $safeNotice = new Notice(

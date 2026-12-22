@@ -1,2 +1,3 @@
-phpstan-agent-format totalIssues=2 clusters=1 suppressed=1
-[abc123def456] rule=argument.type cause="Nullable value reaches a non-null expectation." fix="Constrain nullability earlier or widen the target type to accept null." dup=1
+phpstan-agent-format totalIssues=3 clusters=2 suppressed=0 identifierDocs=https://phpstan.org/error-identifiers/{ruleIdentifier}
+[431dea981fff] rule=argument.type cause="Nullable value reaches a non-null expectation." fix="Guard against null or fix its source; accept null in the target only if null is valid in the domain." dup=0 at=src/UserMailer.php:21
+[a0e52c3096cc] rule=argument.type cause="Nullable value reaches a non-null expectation." fix="Guard against null or fix its source; accept null in the target only if null is valid in the domain." dup=0 at=src/UserRepository.php:19

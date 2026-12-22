@@ -86,6 +86,7 @@ final class TokenBudgetReducerTest
         TestCase::assertSame('id3', $reduced->clusters[0]->representativeIssues[0]->id, 'Reducer should keep the first representative issue when trimming.');
         TestCase::assertSame(1, $reduced->clusters[0]->suppressedDuplicateCount, 'Reducer should convert trimmed representatives into suppressed duplicates.');
         TestCase::assertSame(1, $reduced->suppressedDuplicates, 'Presentation totals should stay aligned with trimmed representative issues.');
+        TestCase::assertSame(2, $reduced->clusters[0]->fixableCount, 'Reducer should keep the number of fixable issues.');
     }
 
     /**
@@ -93,7 +94,7 @@ final class TokenBudgetReducerTest
      */
     private static function createPresentation(array $issues): PresentationResult
     {
-        $cluster = new IssueCluster('c1', 'nullable-propagation', 'nullable.mismatch', 'root', 'fix', 0.9, ['/tmp/a.php:20'], $issues, 0);
+        $cluster = new IssueCluster('c1', 'nullable-propagation', 'nullable.mismatch', 'root', 'fix', 0.9, ['/tmp/a.php:20'], $issues, 0, count($issues));
 
         return new PresentationResult('tool', '2.1.x', count($issues), 0, [$cluster], new TokenStats(0, 1, false));
     }
