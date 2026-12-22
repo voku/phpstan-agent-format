@@ -8,7 +8,11 @@ use PhpToken;
 use RuntimeException;
 use Voku\PhpstanAgentFormat\Dto\AgentIssue;
 use Voku\PhpstanAgentFormat\Dto\RelatedDefinition;
+use Voku\PhpstanAgentFormat\Support\Utf8;
 
+/**
+ * @phpstan-import-type Declaration from PhpSymbolScanner
+ */
 final readonly class RelatedDefinitionExtractor
 {
     private const MAX_SIGNATURE_LINES = 30;
@@ -44,8 +48,6 @@ final readonly class RelatedDefinitionExtractor
             default => null,
         };
 
-        // Members are matched by short class name, so the reported file is only a fallback: it can contain a wrapper
-        // that has the same class and method name as the target.
         return $this->definition(
             fn (): ?array => $this->symbolScanner->findSymbolDeclaration($targetFile ?? $file, $issue->location->line, $symbols),
             RelatedDefinition::RELATION_TARGET,
@@ -53,7 +55,7 @@ final readonly class RelatedDefinitionExtractor
     }
 
     /**
-     * @param callable(): (array{file:string,line:int,endLine:int|null,symbol:string,kind:string,attributes:list<string>}|null) $find
+     * @param callable(): (Declaration|null) $find
      */
     private function definition(callable $find, string $relation): ?RelatedDefinition
     {
@@ -88,7 +90,7 @@ final readonly class RelatedDefinitionExtractor
     private function signature(array $lines, int $line): string
     {
         $code = implode("\n", array_slice($lines, $line - 1, self::MAX_SIGNATURE_LINES));
-        $signature = '';
+        $parts = [];
         $depth = 0;
         $attributeDepth = 0;
 
@@ -106,14 +108,25 @@ final readonly class RelatedDefinitionExtractor
                 break;
             }
 
-            $depth += $token->is(['(', '[']) ? 1 : ($token->is([')', ']']) ? -1 : 0);
-            $signature .= $token->is(T_WHITESPACE) ? ' ' : $token->text;
+            // Only the layout between the tokens changes; string literals keep everything but line breaks.
+            if ($token->is(T_WHITESPACE)) {
+                if (!in_array(end($parts), ['(', '[', ' '], true)) {
+                    $parts[] = ' ';
+                }
+                continue;
+            }
+
+            if ($token->is(['(', '['])) {
+                ++$depth;
+            } elseif ($token->is([')', ']'])) {
+                --$depth;
+                while (in_array(end($parts), [' ', ','], true)) {
+                    array_pop($parts);
+                }
+            }
+            $parts[] = str_replace(["\r\n", "\n"], ' ', $token->text);
         }
 
-        $signature = trim(preg_replace(['/\s+/', '/([(\[]) /', '/,? ([)\]])/'], [' ', '$1', '$1'], $signature) ?? $signature);
-
-        return strlen($signature) > self::MAX_SIGNATURE_LENGTH
-            ? mb_strcut($signature, 0, self::MAX_SIGNATURE_LENGTH, 'UTF-8') . ' …'
-            : $signature;
+        return Utf8::truncate(trim(implode('', $parts)), self::MAX_SIGNATURE_LENGTH);
     }
 }

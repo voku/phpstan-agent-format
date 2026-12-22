@@ -34,7 +34,7 @@ final readonly class AgentIssue
      */
     public function hasFile(): bool
     {
-        return $this->location->file !== FileLocation::NO_FILE;
+        return !$this->location->isPlaceholder;
     }
 
     /**

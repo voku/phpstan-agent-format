@@ -25,6 +25,7 @@ use Voku\PhpstanAgentFormat\Dto\Notice;
 use Voku\PhpstanAgentFormat\ItpContext\ArchitectureNoticeBuilder;
 use Voku\PhpstanAgentFormat\Normalizer\IssueNormalizer;
 use Voku\PhpstanAgentFormat\Serializer\SerializerFactory;
+use Voku\PhpstanAgentFormat\Support\Utf8;
 
 final class AgentErrorFormatter implements ErrorFormatter
 {
@@ -68,8 +69,8 @@ final class AgentErrorFormatter implements ErrorFormatter
 
     public function formatErrors(AnalysisResult $analysisResult, Output $output): int
     {
-        $serialized = $this->serializer
-            ->serialize($this->presentationBuilder->buildFromAnalysisResult($analysisResult, $this->architectureNotices($analysisResult)));
+        $serialized = Utf8::scrub($this->serializer
+            ->serialize($this->presentationBuilder->buildFromAnalysisResult($analysisResult, $this->architectureNotices($analysisResult))));
 
         $output->writeRaw($serialized);
 
@@ -81,8 +82,8 @@ final class AgentErrorFormatter implements ErrorFormatter
      */
     public function formatPhpstanJsonExport(array|string $payload): string
     {
-        return $this->serializer
-            ->serialize($this->presentationBuilder->buildFromPhpstanJsonExport($payload));
+        return Utf8::scrub($this->serializer
+            ->serialize($this->presentationBuilder->buildFromPhpstanJsonExport($payload)));
     }
 
     /**

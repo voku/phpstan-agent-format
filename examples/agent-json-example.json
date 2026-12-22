@@ -149,7 +149,7 @@
             "issueCount": 2
         },
         {
-            "clusterId": "1261b69f0e8f",
+            "clusterId": "9983455420b4",
             "kind": "untyped-mixed-value",
             "ruleIdentifier": "foreach.nonIterable",
             "rootCauseSummary": "A value of type mixed has no usable type at its source.",
@@ -355,7 +355,7 @@
             ]
         },
         {
-            "clusterId": "6562d056a270",
+            "clusterId": "d36e1b960d95",
             "kind": "same-rule-same-symbol",
             "ruleIdentifier": "return.type",
             "rootCauseSummary": "No specific root-cause category for this rule.",
@@ -666,7 +666,7 @@
             "issueCount": 2
         },
         {
-            "clusterId": "870df80ae9d4",
+            "clusterId": "b9ac790026df",
             "kind": "undefined-member-from-inferred-type",
             "ruleIdentifier": "method.notFound",
             "rootCauseSummary": "The inferred type does not define the accessed member.",
@@ -801,7 +801,7 @@
             "issueCount": 2
         },
         {
-            "clusterId": "4a8c0fe9dd5a",
+            "clusterId": "775037e54849",
             "kind": "undefined-member-from-inferred-type",
             "ruleIdentifier": "method.notFound",
             "rootCauseSummary": "The inferred type does not define the accessed member.",
@@ -936,7 +936,7 @@
             "issueCount": 2
         },
         {
-            "clusterId": "f1a2d7147bd7",
+            "clusterId": "7304b4cc1306",
             "kind": "same-rule-same-symbol",
             "ruleIdentifier": "argument.type",
             "rootCauseSummary": "No specific root-cause category for this rule.",
@@ -1010,7 +1010,7 @@
             ]
         },
         {
-            "clusterId": "88186395549e",
+            "clusterId": "dc5b6e1cb07a",
             "kind": "nullable-propagation",
             "ruleIdentifier": "method.nonObject",
             "rootCauseSummary": "Nullable value reaches a non-null expectation.",

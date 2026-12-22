@@ -136,7 +136,9 @@ final readonly class IssueClusterer
         $issuesPerFile = [];
         foreach ($group as $issue) {
             $affectedFiles[$issue->location->file . ':' . $issue->location->line] = true;
-            $issuesPerFile[$issue->location->file] = ($issuesPerFile[$issue->location->file] ?? 0) + 1;
+            if ($issue->hasFile()) {
+                $issuesPerFile[$issue->location->file] = ($issuesPerFile[$issue->location->file] ?? 0) + 1;
+            }
         }
         $affectedFiles = array_keys($affectedFiles);
         sort($affectedFiles);
@@ -185,7 +187,7 @@ final readonly class IssueClusterer
         }
 
         // Without a surrounding function the code shares the file scope.
-        $scope = $file . '|' . ($issue->scope->symbol ?? '');
+        $scope = $file . '|' . ($issue->scope?->id() ?? '');
         $symbol = $symbols->methodName ?? $symbols->propertyName ?? $symbols->functionName ?? $symbols->className;
 
         return implode('|', match ($kind) {
@@ -216,7 +218,7 @@ final readonly class IssueClusterer
                 continue;
             }
 
-            $scopes[($issue->ruleIdentifier ?? '_rule') . '|' . $issue->message][$issue->location->file . '|' . ($issue->scope->symbol ?? '')] = true;
+            $scopes[($issue->ruleIdentifier ?? '_rule') . '|' . $issue->message][$issue->location->file . '|' . ($issue->scope?->id() ?? '')] = true;
         }
 
         return array_map(static fn (): bool => true, array_filter($scopes, static fn (array $places): bool => count($places) > 1));

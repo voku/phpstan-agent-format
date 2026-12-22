@@ -15,17 +15,22 @@ use voku\SimplePhpParser\Model\PHPProperty;
 use voku\SimplePhpParser\Parsers\PhpCodeParser;
 use voku\SimplePhpParser\Parsers\Helper\ParserContainer;
 
+/**
+ * `symbol` is the short name for reports, `qualifiedSymbol` the one to compare with PHPStan messages.
+ *
+ * @phpstan-type Declaration array{file:string,line:int,endLine:int|null,symbol:string,qualifiedSymbol:string,kind:string,attributes:list<string>}
+ */
 final class PhpSymbolScanner
 {
     private const MAX_CACHE = 50;
 
     /**
-     * @var array<string, list<array{file:string,line:int,endLine:int|null,symbol:string,kind:string,attributes:list<string>}>>
+     * @var array<string, list<Declaration>>
      */
     private array $cache = [];
 
     /**
-     * @return array{file:string,line:int,endLine:int|null,symbol:string,kind:string,attributes:list<string>}|null
+     * @return Declaration|null
      */
     public function findNearestDeclaration(string $file, int $line): ?array
     {
@@ -49,7 +54,7 @@ final class PhpSymbolScanner
      * The declaration of the symbol itself, or null when it is unknown in this file. The `file` of the result differs
      * from the given one when a class gets the member from a trait or parent.
      *
-     * @return array{file:string,line:int,endLine:int|null,symbol:string,kind:string,attributes:list<string>}|null
+     * @return Declaration|null
      */
     public function findSymbolDeclaration(string $file, int $line, SymbolContext $symbolContext): ?array
     {
@@ -63,7 +68,7 @@ final class PhpSymbolScanner
                     continue;
                 }
 
-                if (!$this->symbolMatches($declaration['symbol'], $candidate['symbol'])) {
+                if (ltrim($declaration['qualifiedSymbol'], '\\') !== ltrim($candidate['symbol'], '\\')) {
                     continue;
                 }
 
@@ -90,7 +95,7 @@ final class PhpSymbolScanner
     }
 
     /**
-     * @return list<array{file:string,line:int,endLine:int|null,symbol:string,kind:string,attributes:list<string>}>
+     * @return list<Declaration>
      */
     private function declarations(string $file): array
     {
@@ -99,22 +104,24 @@ final class PhpSymbolScanner
             throw new RuntimeException(sprintf('Could not scan PHP symbols because file does not exist: %s', $file));
         }
 
-        if (isset($this->cache[$realPath])) {
-            $declarations = $this->cache[$realPath];
-            unset($this->cache[$realPath]);
+        // A reused formatter must see edits.
+        $key = $realPath . '|' . md5_file($realPath);
+        if (isset($this->cache[$key])) {
+            $declarations = $this->cache[$key];
+            unset($this->cache[$key]);
 
-            return $this->cache[$realPath] = $declarations;
+            return $this->cache[$key] = $declarations;
         }
 
         if (count($this->cache) >= self::MAX_CACHE) {
             array_shift($this->cache);
         }
 
-        return $this->cache[$realPath] = $this->scan($realPath);
+        return $this->cache[$key] = $this->scan($realPath);
     }
 
     /**
-     * @return list<array{file:string,line:int,endLine:int|null,symbol:string,kind:string,attributes:list<string>}>
+     * @return list<Declaration>
      */
     private function scan(string $file): array
     {
@@ -158,34 +165,34 @@ final class PhpSymbolScanner
     }
 
     /**
-     * @param list<array{file:string,line:int,endLine:int|null,symbol:string,kind:string,attributes:list<string>}> $declarations
+     * @param list<Declaration> $declarations
      */
     private function appendClassLikeDeclarations(array &$declarations, BasePHPClass $class, string $kind): void
     {
-        $className = $this->shortName($class->name);
         $classFile = $class->file ?? '';
         $declarations[] = [
             'file' => $classFile,
             'line' => $class->line ?? 0,
             'endLine' => $this->normalizeEndLine($class->line ?? 0, $class->endLine ?? null),
             'symbol' => $class->name,
+            'qualifiedSymbol' => $class->name,
             'kind' => $kind,
             'attributes' => $this->attributeLabels($class->attributes),
         ];
 
         foreach ($class->methods as $method) {
-            $declarations[] = $this->declarationFromFunction($method, 'method', $className);
+            $declarations[] = $this->declarationFromFunction($method, 'method', $class->name);
         }
         foreach ($class->properties as $property) {
-            $declarations[] = $this->declarationFromProperty($property, $classFile, $className);
+            $declarations[] = $this->declarationFromProperty($property, $classFile, $class->name);
         }
         foreach ($class->constants as $constant) {
-            $declarations[] = $this->declarationFromConstant($constant, $classFile, $className);
+            $declarations[] = $this->declarationFromConstant($constant, $classFile, $class->name);
         }
     }
 
     /**
-     * @return array{file:string,line:int,endLine:int|null,symbol:string,kind:string,attributes:list<string>}
+     * @return Declaration
      */
     private function declarationFromFunction(PHPFunction $function, string $kind, ?string $className = null): array
     {
@@ -193,14 +200,15 @@ final class PhpSymbolScanner
             'file' => $function->file ?? '',
             'line' => $function->line ?? 0,
             'endLine' => $this->normalizeEndLine($function->line ?? 0, $function->endLine ?? null),
-            'symbol' => $className !== null ? $className . '::' . $function->name : $function->name,
+            'symbol' => $className !== null ? $this->shortName($className) . '::' . $function->name : $function->name,
+            'qualifiedSymbol' => $className !== null ? $className . '::' . $function->name : $function->name,
             'kind' => $kind,
             'attributes' => $this->functionAttributeLabels($function),
         ];
     }
 
     /**
-     * @return array{file:string,line:int,endLine:int|null,symbol:string,kind:string,attributes:list<string>}
+     * @return Declaration
      */
     private function declarationFromProperty(PHPProperty $property, string $classFile, string $className): array
     {
@@ -208,14 +216,15 @@ final class PhpSymbolScanner
             'file' => $property->file ?? $classFile,
             'line' => $property->line ?? 0,
             'endLine' => $this->normalizeEndLine($property->line ?? 0, $property->endLine ?? null),
-            'symbol' => $className . '::$' . $property->name,
+            'symbol' => $this->shortName($className) . '::$' . $property->name,
+            'qualifiedSymbol' => $className . '::$' . $property->name,
             'kind' => 'property',
             'attributes' => $this->attributeLabels($property->attributes),
         ];
     }
 
     /**
-     * @return array{file:string,line:int,endLine:int|null,symbol:string,kind:string,attributes:list<string>}
+     * @return Declaration
      */
     private function declarationFromConstant(PHPConst $constant, string $classFile, ?string $className): array
     {
@@ -223,7 +232,8 @@ final class PhpSymbolScanner
             'file' => $constant->file ?? $classFile,
             'line' => $constant->line ?? 0,
             'endLine' => $this->normalizeEndLine($constant->line ?? 0, $constant->endLine ?? null),
-            'symbol' => $className !== null ? $className . '::' . $constant->name : $constant->name,
+            'symbol' => $className !== null ? $this->shortName($className) . '::' . $constant->name : $constant->name,
+            'qualifiedSymbol' => $className !== null ? $className . '::' . $constant->name : $constant->name,
             'kind' => 'constant',
             'attributes' => $this->attributeLabels($constant->attributes),
         ];
@@ -249,7 +259,7 @@ final class PhpSymbolScanner
         foreach ($attributes as $attribute) {
             $label = $attribute->name;
             if ($attribute->arguments !== []) {
-                $encoded = json_encode($this->normalizeAttributeArguments($attribute->arguments), JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+                $encoded = json_encode($this->normalizeAttributeArguments($attribute->arguments), JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
                 $label .= '(' . $encoded . ')';
             }
             $labels[] = $prefix !== null ? $prefix . ': ' . $label : $label;
@@ -276,7 +286,8 @@ final class PhpSymbolScanner
                 continue;
             }
 
-            $normalized[$key] = $argument;
+            // JSON has no INF and NAN.
+            $normalized[$key] = is_float($argument) && !is_finite($argument) ? (string) $argument : $argument;
         }
 
         return $normalized;
@@ -328,37 +339,10 @@ final class PhpSymbolScanner
         return $candidates;
     }
 
-    private function symbolMatches(string $actual, string $expected): bool
+    private function shortName(string $className): string
     {
-        if ($actual === $expected) {
-            return true;
-        }
+        $separator = strrpos($className, '\\');
 
-        if (str_contains($actual, '::') && str_contains($expected, '::')) {
-            [$actualClass, $actualMember] = explode('::', $actual, 2);
-            [$expectedClass, $expectedMember] = explode('::', $expected, 2);
-
-            return $this->shortName($actualClass) === $this->shortName($expectedClass)
-                && $this->shortName($actualMember) === $this->shortName($expectedMember);
-        }
-
-        return $this->shortName($actual) === $this->shortName($expected);
-    }
-
-    private function shortName(string $symbol): string
-    {
-        $symbol = trim($symbol);
-        if (str_contains($symbol, '::')) {
-            $parts = explode('::', $symbol);
-            $last = $parts[array_key_last($parts)];
-            return $last !== '' ? $last : $symbol;
-        }
-        if (str_contains($symbol, '\\')) {
-            $parts = explode('\\', $symbol);
-            $last = $parts[array_key_last($parts)];
-            return $last !== '' ? $last : $symbol;
-        }
-
-        return ltrim($symbol, '$');
+        return $separator !== false ? substr($className, $separator + 1) : $className;
     }
 }

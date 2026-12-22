@@ -43,9 +43,7 @@ final readonly class PresentationResult
         $files = [];
         foreach ($this->omittedClusters as $cluster) {
             foreach ($cluster->issuesPerFile as $file => $count) {
-                if ($file !== FileLocation::NO_FILE) {
-                    $files[$file] = ($files[$file] ?? 0) + $count;
-                }
+                $files[$file] = ($files[$file] ?? 0) + $count;
             }
         }
 

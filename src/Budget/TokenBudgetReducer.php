@@ -43,7 +43,8 @@ final readonly class TokenBudgetReducer
 
     public function reduce(PresentationResult $presentation): PresentationResult
     {
-        $budget = (int) ($this->config->tokenBudget * $this->bytesPerToken);
+        $bytes = $this->config->tokenBudget * $this->bytesPerToken;
+        $budget = $bytes < PHP_INT_MAX ? (int) $bytes : PHP_INT_MAX;
 
         // Same digits as the final numbers, so filling them in does not change the size noticeably.
         $presentation = $presentation->withClusters(

@@ -55,14 +55,22 @@ final class TypeStrings
 
     public static function acceptsNull(string $type): bool
     {
-        return self::hasNull($type) || in_array('mixed', array_map(strtolower(...), self::topLevelUnion($type)), true);
+        return self::hasNull($type) || self::isMixed($type);
     }
 
+    public static function isMixed(string $type): bool
+    {
+        return in_array('mixed', array_map(strtolower(...), self::topLevelUnion($type)), true);
+    }
+
+    /**
+     * True for `mixed` at any depth, but not for an array key with that name (`array{mixed: int}`).
+     */
     public static function mentionsMixed(string $type): bool
     {
         $withoutLiterals = preg_replace('/\'[^\']*\'|"[^"]*"/', '', $type) ?? $type;
 
-        return preg_match('/(?<![\\\\\w$-])mixed(?![\\\\\w-])/i', $withoutLiterals) === 1;
+        return preg_match('/(?<![\\\\\w$-])mixed(?![\\\\\w-]|\??:)/i', $withoutLiterals) === 1;
     }
 
     public static function isGeneric(string $type): bool

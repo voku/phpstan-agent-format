@@ -101,7 +101,9 @@ final class IssueClassifier
     private function classifyByTypes(string $group, string $name, string $message, ?string $expectedType, ?string $inferredType): string
     {
         if ($inferredType !== null && !in_array($name, self::DECLARATION_NAMES, true)) {
-            if (TypeStrings::mentionsMixed($inferredType) && ($expectedType === null || !TypeStrings::mentionsMixed($expectedType))) {
+            // For an offset the inferred type is the container: mixed values in a known array do not explain a missing key.
+            $isUntyped = $group === 'offsetAccess' ? TypeStrings::isMixed($inferredType) : TypeStrings::mentionsMixed($inferredType);
+            if ($isUntyped && ($expectedType === null || !TypeStrings::mentionsMixed($expectedType))) {
                 return IssueKind::UNTYPED_MIXED;
             }
 

@@ -27,7 +27,7 @@ clusters[8]:
           lines[6]: "}","","public function export(CsvWriter $writer): void","{","    $writer->write($this);","}"
       - line: 23
         message: "Call to method write() on an unknown class Voku\\PhpstanAgentFormat\\Tests\\Fixture\\Shop\\CsvWriter."
-  - clusterId: 1261b69f0e8f
+  - clusterId: 9983455420b4
     kind: untyped-mixed-value
     ruleIdentifier: foreach.nonIterable
     issueCount: 4
@@ -46,7 +46,7 @@ clusters[8]:
         message: Cannot access offset 'price' on mixed.
     additionalIssues[1]{line,rule,message}:
       18,offsetAccess.nonOffsetAccessible,Cannot access offset 'quantity' on mixed.
-  - clusterId: 6562d056a270
+  - clusterId: d36e1b960d95
     kind: same-rule-same-symbol
     ruleIdentifier: return.type
     issueCount: 2
@@ -72,7 +72,7 @@ clusters[8]:
           startLine: 15
           lines[5]: "        $customer = $this->customers->find($customerId);","","        $this->mailer->send($customer->email(), 'Your invoice is ready.');","    }","}"
     suppressedDuplicateCount: 1
-  - clusterId: 870df80ae9d4
+  - clusterId: b9ac790026df
     kind: undefined-member-from-inferred-type
     ruleIdentifier: method.notFound
     issueCount: 2
@@ -87,7 +87,7 @@ clusters[8]:
       - line: 13
         rule: return.type
         message: "Method Voku\\PhpstanAgentFormat\\Tests\\Fixture\\Shop\\Order::ship() should return string but returns mixed."
-  - clusterId: 4a8c0fe9dd5a
+  - clusterId: "775037e54849"
     kind: undefined-member-from-inferred-type
     ruleIdentifier: method.notFound
     issueCount: 2
@@ -102,7 +102,7 @@ clusters[8]:
       - line: 18
         rule: return.type
         message: "Method Voku\\PhpstanAgentFormat\\Tests\\Fixture\\Shop\\Order::bill() should return string but returns mixed."
-  - clusterId: f1a2d7147bd7
+  - clusterId: 7304b4cc1306
     kind: same-rule-same-symbol
     ruleIdentifier: argument.type
     issueCount: 2
@@ -117,7 +117,7 @@ clusters[8]:
       - line: 18
         message: "Parameter #1 $recipient of method Voku\\PhpstanAgentFormat\\Tests\\Fixture\\Shop\\Mailer::send() expects non-empty-string, string given."
         definition: "tests/Fixture/Shop/Mailer.php:12-15 public function send(string $recipient, string $body): void"
-  - clusterId: 88186395549e
+  - clusterId: dc5b6e1cb07a
     kind: nullable-propagation
     ruleIdentifier: method.nonObject
     scope: "InvoiceService::notify (lines 13-18)"

@@ -19,15 +19,29 @@ final class PhpstanTipHints
     }
 
     /**
+     * The lines with text, without console markup and bullets.
+     *
+     * @return list<string>
+     */
+    public static function lines(string $tip): array
+    {
+        // Neither \R nor a trim() list with a bullet: both work on bytes and would cut other UTF-8 characters.
+        $lines = array_map(
+            static fn (string $line): string => trim(preg_replace('/^(?:[\s-]|•)+/', '', $line) ?? $line),
+            explode("\n", str_replace("\r", "\n", self::stripFormatting($tip))),
+        );
+
+        return array_values(array_filter($lines, static fn (string $line): bool => $line !== ''));
+    }
+
+    /**
      * The actionable part of a tip in one line, without console markup, bullets and links.
      */
     public static function plainText(string $tip): ?string
     {
         $parts = [];
-        $lines = preg_split('/\R+/', self::stripFormatting($tip));
-        foreach ($lines !== false ? $lines : [] as $line) {
-            $line = trim(ltrim($line, "• \t-"));
-            if ($line === '' || str_starts_with($line, 'Learn more')) {
+        foreach (self::lines($tip) as $line) {
+            if (str_starts_with($line, 'Learn more')) {
                 continue;
             }
 

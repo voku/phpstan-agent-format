@@ -34,6 +34,8 @@ The report is reworked around one question: what does an agent need to fix the c
 - Hints are derived from the identifier and the types. A method name that contains "null" no longer makes an error a nullability problem.
 - Symbols and types are extracted correctly from more messages (constructors, closures, generic classes, `Cannot … on mixed`).
 - Tips no longer advise agents to disable `treatPhpDocTypesAsCertain`.
+- Source files that are not UTF-8, tips with certain Unicode characters and attributes with `INF` or `NAN` no longer stop the report with a `JsonException`. Bytes that are not UTF-8 are replaced.
+- `relatedDefinition` compares full class names, so it cannot show a class with the same short name from another namespace.
 
 ## [0.4.1] - 2026-12-18
 

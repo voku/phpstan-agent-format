@@ -13,7 +13,16 @@ final readonly class EnclosingScope
         public string $symbol,
         public int $startLine,
         public int $endLine,
+        public string $namespace = '',
     ) {
+    }
+
+    /**
+     * Distinguishes classes and functions with the same short name in one file.
+     */
+    public function id(): string
+    {
+        return $this->namespace !== '' ? $this->namespace . '\\' . $this->symbol : $this->symbol;
     }
 
     /**

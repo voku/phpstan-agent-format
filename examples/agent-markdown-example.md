@@ -25,7 +25,7 @@
     ```
   - `line 23` Call to method write() on an unknown class Voku\PhpstanAgentFormat\Tests\Fixture\Shop\CsvWriter.
 
-## [untyped-mixed-value] 1261b69f0e8f
+## [untyped-mixed-value] 9983455420b4
 - Rule: `foreach.nonIterable`
 - Issues: 4
 - Scope: Cart::total (lines 11-22)
@@ -42,7 +42,7 @@
   - `line 18` (`offsetAccess.nonOffsetAccessible`) Cannot access offset 'price' on mixed.
   - `line 18` (`offsetAccess.nonOffsetAccessible`) Cannot access offset 'quantity' on mixed.
 
-## [same-rule-same-symbol] 6562d056a270
+## [same-rule-same-symbol] d36e1b960d95
 - Rule: `return.type`
 - Issues: 2
 - Scope: FormatsPrice::formatPrice (lines 9-12)
@@ -70,7 +70,7 @@
     19: }
     ```
 
-## [undefined-member-from-inferred-type] 870df80ae9d4
+## [undefined-member-from-inferred-type] b9ac790026df
 - Rule: `method.notFound`
 - Issues: 2
 - Scope: Order::ship (lines 11-14)
@@ -86,7 +86,7 @@
     ```
   - `line 13` (`return.type`) Method Voku\PhpstanAgentFormat\Tests\Fixture\Shop\Order::ship() should return string but returns mixed.
 
-## [undefined-member-from-inferred-type] 4a8c0fe9dd5a
+## [undefined-member-from-inferred-type] 775037e54849
 - Rule: `method.notFound`
 - Issues: 2
 - Scope: Order::bill (lines 16-19)
@@ -102,7 +102,7 @@
     ```
   - `line 18` (`return.type`) Method Voku\PhpstanAgentFormat\Tests\Fixture\Shop\Order::bill() should return string but returns mixed.
 
-## [same-rule-same-symbol] f1a2d7147bd7
+## [same-rule-same-symbol] 7304b4cc1306
 - Rule: `argument.type`
 - Issues: 2
 - Scope: Mailer::send (lines 16-19)
@@ -118,7 +118,7 @@
   - `line 18` Parameter #1 $recipient of method Voku\PhpstanAgentFormat\Tests\Fixture\Shop\Mailer::send() expects non-empty-string, string given.
     - Definition: tests/Fixture/Shop/Mailer.php:12-15 public function send(string $recipient, string $body): void
 
-## [nullable-propagation] 88186395549e
+## [nullable-propagation] dc5b6e1cb07a
 - Rule: `method.nonObject`
 - Scope: InvoiceService::notify (lines 13-18)
   - `tests/Fixture/Shop/InvoiceService.php:17` Cannot call method email() on Voku\PhpstanAgentFormat\Tests\Fixture\Shop\Customer|null.

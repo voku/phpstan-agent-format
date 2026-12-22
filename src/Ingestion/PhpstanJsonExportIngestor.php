@@ -93,7 +93,7 @@ final class PhpstanJsonExportIngestor
         }
 
         $offset = 0;
-        $lines = preg_split('/\R/', $trimmed);
+        $lines = preg_split('/\r\n?|\n/', $trimmed);
         if ($lines === false) {
             return $trimmed;
         }

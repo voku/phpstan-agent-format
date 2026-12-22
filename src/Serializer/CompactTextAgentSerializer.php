@@ -79,7 +79,7 @@ final readonly class CompactTextAgentSerializer implements AgentSerializerInterf
             $subject = isset($notice['subject']) ? sprintf(' subject=%s', $notice['subject']) : '';
             $line = sprintf('notice[%s] advisory%s title="%s" msg="%s"', $notice['id'], $subject, $notice['title'], $notice['message']);
             if ($notice['refs'] !== []) {
-                $line .= ' refs=' . json_encode($notice['refs'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+                $line .= ' refs=' . json_encode($notice['refs'], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_SLASHES);
             }
             $lines[] = $line;
         }

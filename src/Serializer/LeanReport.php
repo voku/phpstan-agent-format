@@ -12,6 +12,7 @@ use Voku\PhpstanAgentFormat\Dto\IssueCluster;
 use Voku\PhpstanAgentFormat\Dto\PresentationResult;
 use Voku\PhpstanAgentFormat\Dto\RelatedDefinition;
 use Voku\PhpstanAgentFormat\Support\ProjectPath;
+use Voku\PhpstanAgentFormat\Support\Utf8;
 
 /**
  * The report as a model should read it: nothing empty, nothing twice, paths relative to the working directory.
@@ -284,9 +285,7 @@ final readonly class LeanReport
         $endLine = max($definition->line, $definition->endLine ?? $definition->line);
         if ($definition->file === $issue->location->file) {
             $surroundsIssue = $definition->line <= $issue->location->line && $issue->location->line <= $endLine;
-            $isInSnippet = $definition->line >= $issue->snippet->startLine
-                && $definition->line < $issue->snippet->startLine + count($issue->snippet->lines);
-            if ($surroundsIssue || $isInSnippet) {
+            if ($surroundsIssue || $this->showsDefinition($issue->snippet, $definition)) {
                 return null;
             }
         }
@@ -298,6 +297,26 @@ final readonly class LeanReport
             $endLine > $definition->line ? '-' . $endLine : '',
             $definition->snippet[0] ?? $definition->symbol,
         );
+    }
+
+    /**
+     * Whether the snippet contains the whole signature: with one parameter per line it can end in the middle.
+     */
+    private function showsDefinition(CodeSnippet $snippet, RelatedDefinition $definition): bool
+    {
+        $offset = $definition->line - $snippet->startLine;
+        if ($offset < 0 || $offset >= count($snippet->lines)) {
+            return false;
+        }
+
+        $visible = $this->withoutLayout(implode('', array_slice($snippet->lines, $offset)));
+
+        return str_contains($visible, $this->withoutLayout($definition->snippet[0] ?? ''));
+    }
+
+    private function withoutLayout(string $code): string
+    {
+        return preg_replace('/[\s,]+/', '', $code) ?? $code;
     }
 
     /**
@@ -371,9 +390,7 @@ final readonly class LeanReport
         return array_map(static function (string $line) use ($indentation): string {
             $line = rtrim(substr($line, min($indentation, strspn($line, " \t"))));
 
-            return strlen($line) > self::MAX_LINE_LENGTH
-                ? mb_strcut($line, 0, self::MAX_LINE_LENGTH, 'UTF-8') . ' …'
-                : $line;
+            return Utf8::truncate($line, self::MAX_LINE_LENGTH);
         }, $snippet->lines);
     }
 }

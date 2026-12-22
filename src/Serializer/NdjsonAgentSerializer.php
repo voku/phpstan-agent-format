@@ -9,6 +9,8 @@ use Voku\PhpstanAgentFormat\Dto\PresentationResult;
 
 final class NdjsonAgentSerializer implements AgentSerializerInterface
 {
+    private const JSON_FLAGS = JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_SLASHES;
+
     public function serialize(PresentationResult $presentation): string
     {
         $lines = [];
@@ -23,14 +25,14 @@ final class NdjsonAgentSerializer implements AgentSerializerInterface
             $summary['omittedFiles'] = $root['omittedFiles'];
             $summary['nextStep'] = $root['nextStep'];
         }
-        $lines[] = json_encode($summary, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+        $lines[] = json_encode($summary, self::JSON_FLAGS);
 
         foreach ($root['clusters'] as $cluster) {
-            $lines[] = json_encode(['cluster' => $cluster], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+            $lines[] = json_encode(['cluster' => $cluster], self::JSON_FLAGS);
         }
 
         foreach ($root['notices'] ?? [] as $notice) {
-            $lines[] = json_encode(['notice' => $notice], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+            $lines[] = json_encode(['notice' => $notice], self::JSON_FLAGS);
         }
 
         return implode("\n", $lines) . "\n";

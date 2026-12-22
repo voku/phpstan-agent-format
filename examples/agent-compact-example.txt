@@ -6,30 +6,30 @@ fix undefined-member-from-inferred-type: Check the member name and the receiver 
 [dd17f67d2dd7] rule=class.notFound kind=unknown-class issues=2 in Order::export (lines 21-24)
   tests/Fixture/Shop/Order.php:21 Parameter $writer of method Voku\PhpstanAgentFormat\Tests\Fixture\Shop\Order::export() has invalid type Voku\PhpstanAgentFormat\Tests\Fixture\Shop\CsvWriter.
   :23 Call to method write() on an unknown class Voku\PhpstanAgentFormat\Tests\Fixture\Shop\CsvWriter.
-[1261b69f0e8f] rule=foreach.nonIterable kind=untyped-mixed-value issues=4 in Cart::total (lines 11-22)
+[9983455420b4] rule=foreach.nonIterable kind=untyped-mixed-value issues=4 in Cart::total (lines 11-22)
   tests/Fixture/Shop/Cart.php:17 Argument of an invalid type mixed supplied for foreach, only iterables are supported.
   :18 (binaryOp.invalid) Binary operation "*" between mixed and mixed results in an error.
   :18 (offsetAccess.nonOffsetAccessible) Cannot access offset 'price' on mixed.
   :18 (offsetAccess.nonOffsetAccessible) Cannot access offset 'quantity' on mixed.
-[6562d056a270] rule=return.type kind=same-rule-same-symbol issues=2 in FormatsPrice::formatPrice (lines 9-12)
+[d36e1b960d95] rule=return.type kind=same-rule-same-symbol issues=2 in FormatsPrice::formatPrice (lines 9-12)
   tests/Fixture/Shop/FormatsPrice.php:11 Method Voku\PhpstanAgentFormat\Tests\Fixture\Shop\Cart::formatPrice() should return string but returns (float|int).
   :11 Method Voku\PhpstanAgentFormat\Tests\Fixture\Shop\Order::formatPrice() should return string but returns (float|int).
 [5d3f0b8543fb] rule=argument.type kind=nullable-propagation issues=2
   tests/Fixture/Shop/InvoiceService.php:17 Parameter #1 $recipient of method Voku\PhpstanAgentFormat\Tests\Fixture\Shop\Mailer::send() expects non-empty-string, non-empty-string|null given.
     def: tests/Fixture/Shop/Mailer.php:12-15 public function send(string $recipient, string $body): void
   all: tests/Fixture/Shop/InvoiceService.php:17 tests/Fixture/Shop/ReminderService.php:15
-[870df80ae9d4] rule=method.notFound kind=undefined-member-from-inferred-type issues=2 in Order::ship (lines 11-14)
+[b9ac790026df] rule=method.notFound kind=undefined-member-from-inferred-type issues=2 in Order::ship (lines 11-14)
   tests/Fixture/Shop/Order.php:13 Call to an undefined method Voku\PhpstanAgentFormat\Tests\Fixture\Shop\Customer::shippingAddress().
     def: tests/Fixture/Shop/Customer.php:7-20 final class Customer
   :13 (return.type) Method Voku\PhpstanAgentFormat\Tests\Fixture\Shop\Order::ship() should return string but returns mixed.
-[4a8c0fe9dd5a] rule=method.notFound kind=undefined-member-from-inferred-type issues=2 in Order::bill (lines 16-19)
+[775037e54849] rule=method.notFound kind=undefined-member-from-inferred-type issues=2 in Order::bill (lines 16-19)
   tests/Fixture/Shop/Order.php:18 Call to an undefined method Voku\PhpstanAgentFormat\Tests\Fixture\Shop\Customer::billingAddress().
     def: tests/Fixture/Shop/Customer.php:7-20 final class Customer
   :18 (return.type) Method Voku\PhpstanAgentFormat\Tests\Fixture\Shop\Order::bill() should return string but returns mixed.
-[f1a2d7147bd7] rule=argument.type kind=same-rule-same-symbol issues=2 in Mailer::send (lines 16-19)
+[7304b4cc1306] rule=argument.type kind=same-rule-same-symbol issues=2 in Mailer::send (lines 16-19)
   tests/Fixture/Shop/Queue/Mailer.php:18 Parameter #1 $cents of method Voku\PhpstanAgentFormat\Tests\Fixture\Shop\Cart::formatPrice() expects int, string given.
     def: tests/Fixture/Shop/FormatsPrice.php:9-12 public function formatPrice(int $cents): string
   :18 Parameter #1 $recipient of method Voku\PhpstanAgentFormat\Tests\Fixture\Shop\Mailer::send() expects non-empty-string, string given.
     def: tests/Fixture/Shop/Mailer.php:12-15 public function send(string $recipient, string $body): void
-[88186395549e] rule=method.nonObject kind=nullable-propagation in InvoiceService::notify (lines 13-18)
+[dc5b6e1cb07a] rule=method.nonObject kind=nullable-propagation in InvoiceService::notify (lines 13-18)
   tests/Fixture/Shop/InvoiceService.php:17 Cannot call method email() on Voku\PhpstanAgentFormat\Tests\Fixture\Shop\Customer|null.

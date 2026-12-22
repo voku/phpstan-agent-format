@@ -11,6 +11,7 @@ $tests = [
     ['Voku\\PhpstanAgentFormat\\Tests\\Unit\\IssueClassificationTest', 'run'],
     ['Voku\\PhpstanAgentFormat\\Tests\\Unit\\EnclosingScopeLocatorTest', 'run'],
     ['Voku\\PhpstanAgentFormat\\Tests\\Unit\\LeanReportTest', 'run'],
+    ['Voku\\PhpstanAgentFormat\\Tests\\Unit\\ReportRobustnessTest', 'run'],
     ['Voku\\PhpstanAgentFormat\\Tests\\Unit\\TokenBudgetReducerTest', 'run'],
     ['Voku\\PhpstanAgentFormat\\Tests\\Unit\\PhpSymbolScannerTest', 'run'],
     ['Voku\\PhpstanAgentFormat\\Tests\\Unit\\AgentErrorFormatterTest', 'run'],

@@ -16,12 +16,13 @@ use Voku\PhpstanAgentFormat\Dto\EnclosingScope;
 final class EnclosingScopeLocator
 {
     private const CLASS_LIKE = [T_CLASS, T_INTERFACE, T_TRAIT, T_ENUM];
-    private const IGNORED = [T_WHITESPACE, T_COMMENT, T_OPEN_TAG];
+    /** Text in strings and templates is skipped too: a brace in it is not a block. */
+    private const IGNORED = [T_WHITESPACE, T_COMMENT, T_OPEN_TAG, T_ENCAPSED_AND_WHITESPACE, T_INLINE_HTML];
 
     /**
      * Only the latest file is kept: issues arrive grouped by file.
      *
-     * @var array{file:string,scopes:list<EnclosingScope>}|null
+     * @var array{file:string,code:string|false,scopes:list<EnclosingScope>}|null
      */
     private ?array $latest = null;
 
@@ -45,13 +46,14 @@ final class EnclosingScopeLocator
      */
     private function scopes(string $file): array
     {
-        if ($this->latest !== null && $this->latest['file'] === $file) {
+        // A reused formatter must see edits, and file times are too coarse to detect them.
+        $code = is_file($file) ? @file_get_contents($file) : false;
+        if ($this->latest !== null && $this->latest['file'] === $file && $this->latest['code'] === $code) {
             return $this->latest['scopes'];
         }
 
-        $code = is_file($file) ? @file_get_contents($file) : false;
         $scopes = is_string($code) ? $this->parse($code) : [];
-        $this->latest = ['file' => $file, 'scopes' => $scopes];
+        $this->latest = ['file' => $file, 'code' => $code, 'scopes' => $scopes];
 
         return $scopes;
     }
@@ -70,6 +72,7 @@ final class EnclosingScopeLocator
         /** @var list<array{symbol:string,startLine:int,class:bool,depth:int}> $open */
         $open = [];
         $pending = null;
+        $namespace = '';
         $depth = 0;
         $parentheses = 0;
         $statementLine = 1;
@@ -79,6 +82,11 @@ final class EnclosingScopeLocator
             if ($atStatementStart) {
                 $statementLine = $token->line;
                 $atStatementStart = false;
+            }
+
+            if ($token->is(T_NAMESPACE)) {
+                $name = $tokens[$index + 1] ?? null;
+                $namespace = $name !== null && $name->is([T_STRING, T_NAME_QUALIFIED]) ? $name->text : '';
             }
 
             $declaration = $this->declaration($tokens, $index);
@@ -105,7 +113,7 @@ final class EnclosingScopeLocator
             } elseif ($token->is('}')) {
                 $last = $open[array_key_last($open) ?? -1] ?? null;
                 if ($last !== null && $last['depth'] === $depth) {
-                    $scopes[] = new EnclosingScope($last['symbol'], $last['startLine'], $token->line);
+                    $scopes[] = new EnclosingScope($last['symbol'], $last['startLine'], $token->line, $namespace);
                     array_pop($open);
                 }
                 $depth = max(0, $depth - 1);
@@ -113,7 +121,7 @@ final class EnclosingScopeLocator
             } elseif ($token->is(';')) {
                 if ($pending !== null && $parentheses === 0) {
                     // Abstract or interface method without a body.
-                    $scopes[] = new EnclosingScope($pending['symbol'], $pending['startLine'], $token->line);
+                    $scopes[] = new EnclosingScope($pending['symbol'], $pending['startLine'], $token->line, $namespace);
                     $pending = null;
                 }
                 $atStatementStart = $parentheses === 0;

@@ -42,7 +42,7 @@ final readonly class IssueNormalizer
         '/\bwith type (?<inferred>.+?) is not subtype of (?:native )?type .+?\.?$/is',
     ];
 
-    /** Words that follow "function" or "class" in PHPStan messages without being a symbol. */
+    /** Words that follow "function" or "class" in PHPStan messages without being a symbol. PHPStan writes them in lower case. */
     private const NOT_A_SYMBOL = ['should', 'has', 'is', 'of', 'with', 'in', 'on', 'to', 'that', 'does', 'constructor', 'name', 'string'];
 
     public function __construct(
@@ -116,7 +116,7 @@ final readonly class IssueNormalizer
         foreach ($notFileSpecificErrors as $index => $error) {
             $message = is_string($error) ? $error : $this->getString($error, 'getMessage', 'General PHPStan error.');
             $ruleIdentifier = is_string($error) ? null : $this->getNullableString($error, 'getIdentifier');
-            $location = new FileLocation(FileLocation::NO_FILE, 1);
+            $location = FileLocation::none();
             $symbolContext = $this->extractSymbolContext($message, $ruleIdentifier);
             $kind = $this->classifier->classify($ruleIdentifier, $message, $symbolContext->expectedType, $symbolContext->inferredType);
 
@@ -269,7 +269,7 @@ final readonly class IssueNormalizer
         // The lookbehind skips parameter names ("$class of method") and compound words ("object_or_class").
         if (
             preg_match('/(?<![$\w-])(?:class|trait|interface|enum)\s+([\\\\\w]+)/i', $message, $match) === 1
-            && !in_array(strtolower($match[1]), self::NOT_A_SYMBOL, true)
+            && !in_array($match[1], self::NOT_A_SYMBOL, true)
         ) {
             return $match[1];
         }
@@ -301,8 +301,8 @@ final readonly class IssueNormalizer
     private function extractFunctionName(string $message): ?string
     {
         if (
-            preg_match('/(?<![$\w-])(?<!anonymous )(?<!arrow )function\s+([\\\\\w]+)(?:\(\))?/i', $message, $match) === 1
-            && !in_array(strtolower($match[1]), self::NOT_A_SYMBOL, true)
+            preg_match('/(?<![$\w-])(?<!anonymous )(?<!arrow )function\s+([\\\\\w]+)(\(\))?/i', $message, $match) === 1
+            && (isset($match[2]) || !in_array($match[1], self::NOT_A_SYMBOL, true))
         ) {
             return $match[1];
         }

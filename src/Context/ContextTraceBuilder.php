@@ -13,8 +13,6 @@ use Voku\PhpstanAgentFormat\Support\PhpstanTipHints;
 
 final class ContextTraceBuilder
 {
-    private const TIP_IGNORED_PREFIX_CHARS = "• \t-";
-
     public function build(
         FileLocation $location,
         SymbolContext $symbolContext,
@@ -155,16 +153,8 @@ final class ContextTraceBuilder
             return null;
         }
 
-        $plain = PhpstanTipHints::stripFormatting($tip);
-
-        $lines = preg_split('/\R+/', trim($plain));
-        if (!is_array($lines)) {
-            return null;
-        }
-
-        foreach ($lines as $line) {
-            $normalized = trim(ltrim($line, self::TIP_IGNORED_PREFIX_CHARS));
-            if ($normalized === '' || str_starts_with($normalized, 'Learn more at ')) {
+        foreach (PhpstanTipHints::lines($tip) as $normalized) {
+            if (str_starts_with($normalized, 'Learn more at ')) {
                 continue;
             }
 

@@ -328,11 +328,11 @@ Tokens (`o200k_base`) for four Composer packages at level `max`, and for the sma
 
 | Analysed code | Errors | `raw` | `table` | `agent` (toon) | `agent` (compact) | Errors covered |
 |---|---:|---:|---:|---:|---:|---:|
-| `tests/Fixture/Shop` | 17 | 757 | 936 | 1,989 | 1,103 | 17 |
-| `helgesverre/toon` | 17 | 1,144 | 1,398 | 3,014 | 1,648 | 17 |
-| `voku/simple-cache` | 86 | 4,118 | 4,518 | 6,909 | 3,367 | 66 |
-| `voku/simple-php-code-parser` | 121 | 7,912 | 7,043 | 10,168 | 6,054 | 100 |
-| `webmozart/assert` | 408 | 24,731 | 21,717 | 10,022 | 7,681 | 382 |
+| `tests/Fixture/Shop` | 17 | 757 | 936 | 1,982 | 1,097 | 17 |
+| `helgesverre/toon` | 17 | 1,144 | 1,398 | 3,015 | 1,648 | 17 |
+| `voku/simple-cache` | 86 | 4,118 | 4,518 | 6,914 | 3,370 | 66 |
+| `voku/simple-php-code-parser` | 121 | 7,912 | 7,043 | 10,162 | 6,044 | 100 |
+| `webmozart/assert` | 408 | 24,731 | 21,717 | 10,013 | 7,672 | 382 |
 
 So for a few errors this is **not** the smallest output. TOON costs more than `raw` because it contains the code and the declarations that the agent would otherwise open file by file. Use `compact` if you only want the grouping and the hints. With many errors the budget keeps the report small.
 
