@@ -11,6 +11,7 @@ use Voku\PhpstanAgentFormat\Dto\CodeSnippet;
 use Voku\PhpstanAgentFormat\Dto\ContextTrace;
 use Voku\PhpstanAgentFormat\Dto\FileLocation;
 use Voku\PhpstanAgentFormat\Dto\FixHint;
+use Voku\PhpstanAgentFormat\Dto\IssueCluster;
 use Voku\PhpstanAgentFormat\Dto\SymbolContext;
 use Voku\PhpstanAgentFormat\Tests\Support\TestCase;
 
@@ -70,6 +71,15 @@ final class ClustererTest
         );
         $digitGenericClusters = $clusterer->cluster([$digitGenericMismatch]);
         TestCase::assertSame('generic-template-drift', $digitGenericClusters[0]->kind, 'Generic drift detection should allow digits in type identifiers.');
+
+        $limited = new IssueClusterer(AgentFormatConfig::fromParameters(['maxClusters' => 2]));
+        $different = [self::issue('i', 10), self::issue('j', 30), self::issue('k', 50)];
+        TestCase::assertSame(3, count($limited->allClusters($different)), 'All clusters should be available before the cut to maxClusters.');
+        TestCase::assertSame(
+            array_map(static fn (IssueCluster $cluster): string => $cluster->clusterId, array_slice($limited->allClusters($different), 0, 2)),
+            array_map(static fn (IssueCluster $cluster): string => $cluster->clusterId, $limited->cluster($different)),
+            'cluster() should return the first maxClusters of them.',
+        );
     }
 
     private static function issue(

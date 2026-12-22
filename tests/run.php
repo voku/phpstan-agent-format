@@ -10,6 +10,7 @@ $tests = [
     ['Voku\\PhpstanAgentFormat\\Tests\\Unit\\IssueNormalizerTest', 'run'],
     ['Voku\\PhpstanAgentFormat\\Tests\\Unit\\TokenBudgetReducerTest', 'run'],
     ['Voku\\PhpstanAgentFormat\\Tests\\Unit\\PhpSymbolScannerTest', 'run'],
+    ['Voku\\PhpstanAgentFormat\\Tests\\Unit\\RedactorTest', 'run'],
     ['Voku\\PhpstanAgentFormat\\Tests\\Unit\\AgentErrorFormatterTest', 'run'],
     ['Voku\\PhpstanAgentFormat\\Tests\\Unit\\ArchitectureNoticeBuilderTest', 'run'],
     ['Voku\\PhpstanAgentFormat\\Tests\\Unit\\PhpstanJsonExportIngestorTest', 'run'],

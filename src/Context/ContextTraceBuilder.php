@@ -12,7 +12,7 @@ use Voku\PhpstanAgentFormat\Support\PhpstanTipHints;
 
 final class ContextTraceBuilder
 {
-    private const TIP_IGNORED_PREFIX_CHARS = "• \t-";
+    private const TIP_IGNORED_PREFIX = '/^(?:•|[ \t-])++/';
 
     public function build(
         FileLocation $location,
@@ -156,13 +156,14 @@ final class ContextTraceBuilder
 
         $plain = PhpstanTipHints::stripFormatting($tip);
 
-        $lines = preg_split('/\R+/', trim($plain));
+        // Not \R: without the u flag it also matches the second byte of characters such as Å.
+        $lines = preg_split('/[\r\n]+/', trim($plain));
         if (!is_array($lines)) {
             return null;
         }
 
         foreach ($lines as $line) {
-            $normalized = trim(ltrim($line, self::TIP_IGNORED_PREFIX_CHARS));
+            $normalized = trim((string) preg_replace(self::TIP_IGNORED_PREFIX, '', $line));
             if ($normalized === '' || str_starts_with($normalized, 'Learn more at ')) {
                 continue;
             }

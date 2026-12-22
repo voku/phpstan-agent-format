@@ -41,9 +41,9 @@ final readonly class RelatedDefinitionExtractor
             file: $declaration['file'] !== '' ? $declaration['file'] : $file,
             line: $declaration['line'],
             endLine: $declaration['endLine'],
-            symbol: $declaration['symbol'],
+            symbol: $this->redactor->redact($declaration['symbol']),
             kind: $declaration['kind'],
-            snippet: [$this->redactor->redact($this->compactDeclaration($lines, $declaration['line']))],
+            snippet: [$this->compactDeclaration($lines, $declaration['line'])],
             attributes: $this->redactAttributes($declaration['attributes']),
         );
     }
@@ -64,6 +64,9 @@ final readonly class RelatedDefinitionExtractor
     }
 
     /**
+     * Redacts before cutting, because a pattern may not match the first half of a secret such as 'key=ab;cd', and
+     * again after it, because a pattern may need the end of the declaration.
+     *
      * @param list<string> $lines
      */
     private function compactDeclaration(array $lines, int $line): string
@@ -72,14 +75,17 @@ final readonly class RelatedDefinitionExtractor
         for ($i = $line, $count = count($lines); $i <= $count && count($parts) < 6; $i++) {
             $parts[] = trim($lines[$i - 1]);
             $joined = trim(implode(' ', $parts));
-            if (str_contains($joined, '{')) {
-                return trim(substr($joined, 0, (int) strpos($joined, '{') + 1));
-            }
-            if (str_contains($joined, ';')) {
-                return trim(substr($joined, 0, (int) strpos($joined, ';') + 1));
+            foreach (['{', ';'] as $end) {
+                if (str_contains($joined, $end)) {
+                    $redacted = $this->redactor->redact($joined);
+                    // The end that was found can be a part of the secret. If no other one is left, the first { or ; after it counts.
+                    [$ends, $from] = str_contains($redacted, $end) ? [$end, 0] : ['{;', (int) strpos($redacted, '[REDACTED')];
+
+                    return $this->redactor->redact(trim(substr($redacted, 0, $from + strcspn($redacted, $ends, $from) + 1)));
+                }
             }
         }
 
-        return trim(implode(' ', $parts));
+        return $this->redactor->redact(trim(implode(' ', $parts)));
     }
 }

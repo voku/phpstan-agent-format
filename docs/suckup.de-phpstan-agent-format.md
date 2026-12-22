@@ -206,14 +206,14 @@ The bundled extension already defines defaults and a schema for `agentFormat`, s
 Useful options include:
 
 - `outputMode` — chooses the serializer, with TOON as the default and JSON/Markdown/NDJSON/compact text available for other workflows.
-- `maxClusters` — limits how many issue groups are kept in the final report.
+- `maxClusters` — limits how many issue groups are kept in the final report; the summary counts the others.
 - `maxIssuesPerCluster` — controls how many representative issues are shown for each cluster.
 - `snippetLinesBefore` — adds a configurable amount of source context before the reported line.
 - `snippetLinesAfter` — adds a configurable amount of source context after the reported line.
 - `includeDocblock` — includes nearby docblocks when that extra type/context information is useful.
 - `includeRelatedDefinition` — attaches the related class, method, or function definition when available.
-- `tokenBudget` — caps the report size so large outputs are reduced deterministically instead of growing without bound.
-- `redactPatterns` — removes secrets or sensitive values from snippets with regular-expression based redaction.
+- `tokenBudget` — sets a target for the report size, so large outputs are reduced deterministically; the summaries and one issue per cluster always stay.
+- `redactPatterns` — removes secrets or sensitive values from messages, types, snippets and other texts with regular-expression based redaction.
 
 ## 🔄 Also useful for existing JSON exports
 

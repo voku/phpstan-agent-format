@@ -61,9 +61,12 @@ final readonly class AgentPresentationBuilder
         $clusters = $this->issueClusterer->cluster($issues);
 
         $suppressedDuplicates = 0;
+        $clusteredIssues = 0;
         foreach ($clusters as $cluster) {
             $suppressedDuplicates += $cluster->suppressedDuplicateCount;
+            $clusteredIssues += count($cluster->representativeIssues) + $cluster->suppressedDuplicateCount;
         }
+        $suppressedClusterIssues = count($issues) - $clusteredIssues;
 
         $presentation = new PresentationResult(
             tool: self::TOOL_NAME,
@@ -73,6 +76,8 @@ final readonly class AgentPresentationBuilder
             clusters: $clusters,
             tokenStats: new TokenStats(0, $this->config->tokenBudget, false),
             notices: $notices,
+            suppressedClusters: $suppressedClusterIssues > 0 ? count($this->issueClusterer->allClusters($issues)) - count($clusters) : 0,
+            suppressedClusterIssues: $suppressedClusterIssues,
         );
 
         return $this->tokenBudgetReducer->reduce($presentation);

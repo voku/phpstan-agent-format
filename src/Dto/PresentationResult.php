@@ -21,6 +21,8 @@ final readonly class PresentationResult
         public TokenStats $tokenStats,
         public array $notices = [],
         public int $suppressedNotices = 0,
+        public int $suppressedClusters = 0,
+        public int $suppressedClusterIssues = 0,
     ) {
     }
 
@@ -33,6 +35,8 @@ final readonly class PresentationResult
      *         clusters: int,
      *         suppressedDuplicates: int,
      *         tokenStats: array{estimatedTokens: int, tokenBudget: int, wasReduced: bool},
+     *         suppressedClusters?: int,
+     *         suppressedClusterIssues?: int,
      *         notices?: int,
      *         suppressedNotices?: int
      *     },
@@ -81,6 +85,11 @@ final readonly class PresentationResult
             'clusters' => $clusters,
         ];
 
+        if ($this->suppressedClusters > 0) {
+            $result['summary']['suppressedClusters'] = $this->suppressedClusters;
+            $result['summary']['suppressedClusterIssues'] = $this->suppressedClusterIssues;
+        }
+
         if ($this->suppressedNotices > 0) {
             $result['summary']['suppressedNotices'] = $this->suppressedNotices;
         }
@@ -110,6 +119,8 @@ final readonly class PresentationResult
             tokenStats: $tokenStats,
             notices: $this->notices,
             suppressedNotices: $this->suppressedNotices,
+            suppressedClusters: $this->suppressedClusters,
+            suppressedClusterIssues: $this->suppressedClusterIssues,
         );
     }
 
@@ -127,6 +138,8 @@ final readonly class PresentationResult
             tokenStats: $tokenStats,
             notices: $notices,
             suppressedNotices: $suppressedNotices,
+            suppressedClusters: $this->suppressedClusters,
+            suppressedClusterIssues: $this->suppressedClusterIssues,
         );
     }
 }

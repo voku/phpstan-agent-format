@@ -46,11 +46,14 @@ final readonly class AgentFormatConfig
         $patterns = [];
         $redactPatterns = $raw['redactPatterns'] ?? [];
         if (!\is_array($redactPatterns)) {
-            $redactPatterns = [];
+            throw new InvalidArgumentException('redactPatterns must be a list of regex strings.');
         }
 
         foreach ($redactPatterns as $pattern) {
-            if (\is_string($pattern) && $pattern !== '') {
+            if (!\is_string($pattern)) {
+                throw new InvalidArgumentException('redactPatterns must be a list of regex strings.');
+            }
+            if ($pattern !== '') {
                 $patterns[] = $pattern;
             }
         }

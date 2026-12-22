@@ -7,6 +7,25 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Added
+
+- `summary.suppressedClusters` and `summary.suppressedClusterIssues` say how many clusters `maxClusters` cut from the report, and how many issues they contain. They appear in every output mode, and only when clusters were cut.
+
+### Changed
+
+- `redactPatterns` now also covers issue messages, PHPStan tips, context trace summaries, expected and inferred types, and symbol names. Before, a message could show the secret that was redacted in the snippet beside it. File paths, rule identifiers and ids are not rewritten. Reports in which no pattern matches stay the same.
+- An invalid pattern in `redactPatterns` is now a configuration error, also on green runs. Before, it was skipped with a PHP warning and the report was written without it. `redactPatterns` that is not a list of strings, which only the PHP API lets through, is an error too.
+
+### Fixed
+
+- `redactPatterns`: patterns with delimiters, such as `/api_key=\S+/i` or `~token=\S+~i`, silently redacted nothing. They are now applied with and without the delimiters. A pattern that is meant literally but looks like that, such as `#[0-9]+#`, can redact more than before; write `\#[0-9]+#` to avoid it.
+- `redactPatterns`: a pattern with an escaped slash, such as `path\/key=\S+`, was rejected as invalid.
+- `redactPatterns`: if a pattern fails on a text, for example because of PCRE's backtrack limit, the text is replaced by a marker. Before, it was printed unredacted. The same marker replaces a text in which a pattern such as `key=.{3}` cut a UTF-8 character; before, such a text ended the run without a report.
+- `relatedDefinition`: a secret that contains `;` or `{` is redacted before the declaration is cut there, so its first part no longer stays visible.
+- A PHPStan tip with a character such as `Å`, or one that starts with `„` or `…`, no longer ends the run with "Malformed UTF-8 characters" and without a report.
+- Markdown and compact output: line breaks and quotes in messages, titles, refs, rule identifiers and file names can no longer add lines or fields to the report. Quotes and backslashes in quoted compact values are escaped now.
+- README: the order of the token budget reduction steps, and that a report can still be over the budget after the last step.
+
 ## [0.4.1] - 2026-12-18
 
 ### Fixed

@@ -27,19 +27,20 @@ final readonly class ContextExtractor
             throw new RuntimeException(sprintf('Could not read file for snippet extraction: %s', $file));
         }
 
+        $redactor = $this->redactor();
         $start = max(1, $line - $this->config->snippetLinesBefore);
         $end = min(count($content), $line + $this->config->snippetLinesAfter);
         $lines = [];
 
         for ($i = $start; $i <= $end; $i++) {
             $lineContent = $content[$i - 1] ?? '';
-            $lines[] = $this->redactor()->redact($lineContent);
+            $lines[] = $redactor->redact($lineContent);
         }
 
         return new CodeSnippet($start, max(1, $line), $lines);
     }
 
-    private function redactor(): Redactor
+    public function redactor(): Redactor
     {
         return $this->redactor ?? new Redactor($this->config->redactPatterns);
     }
