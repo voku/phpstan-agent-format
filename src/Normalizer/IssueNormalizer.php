@@ -68,6 +68,9 @@ final readonly class IssueNormalizer
     {
         $issues = [];
 
+        // Texts are redacted before anything is read from them, so that no type, name, summary or id shows what the message hides.
+        $redactor = $this->contextExtractor->redactor();
+
         foreach ($fileSpecificErrors as $index => $error) {
             $file = $this->getString($error, 'getFile', 'unknown.php');
             $filePath = $this->getNullableString($error, 'getFilePath') ?? $file;
@@ -75,10 +78,17 @@ final readonly class IssueNormalizer
             $line = max(1, $this->getInt($error, 'getLine', 1));
             $nodeLine = $this->getNullableInt($error, 'getNodeLine');
             $nodeType = $this->getNullableString($error, 'getNodeType');
-            $message = $this->getString($error, 'getMessage', 'Unknown PHPStan error.');
+            $nodeType = $nodeType !== null ? $redactor->redact($nodeType) : null;
+            $message = $redactor->redact($this->getString($error, 'getMessage', 'Unknown PHPStan error.'));
             $ruleIdentifier = $this->getNullableString($error, 'getIdentifier');
             $tip = $this->getNullableString($error, 'getTip');
+            $tip = $tip !== null ? $redactor->redact(PhpstanTipHints::stripFormatting($tip)) : null;
             $metadata = $this->getArray($error, 'getMetadata');
+            array_walk_recursive($metadata, static function (mixed &$value) use ($redactor): void {
+                if (is_string($value)) {
+                    $value = $redactor->redact($value);
+                }
+            });
             $fixable = $this->getBool($error, 'isFixable');
 
             $location = new FileLocation($filePath, $line);
@@ -109,7 +119,7 @@ final readonly class IssueNormalizer
         }
 
         foreach ($notFileSpecificErrors as $index => $error) {
-            $message = is_string($error) ? $error : $this->getString($error, 'getMessage', 'General PHPStan error.');
+            $message = $redactor->redact(is_string($error) ? $error : $this->getString($error, 'getMessage', 'General PHPStan error.'));
             $ruleIdentifier = is_string($error) ? null : $this->getNullableString($error, 'getIdentifier');
             $location = new FileLocation('unknown.php', 1);
             $symbolContext = $this->extractSymbolContext($message, $ruleIdentifier);

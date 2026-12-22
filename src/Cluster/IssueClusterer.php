@@ -35,6 +35,17 @@ final readonly class IssueClusterer
      */
     public function cluster(array $issues): array
     {
+        return array_slice($this->allClusters($issues), 0, $this->config->maxClusters);
+    }
+
+    /**
+     * The clusters before the cut to maxClusters.
+     *
+     * @param list<AgentIssue> $issues
+     * @return list<IssueCluster>
+     */
+    public function allClusters(array $issues): array
+    {
         $groups = [];
 
         foreach ($issues as $issue) {
@@ -86,7 +97,7 @@ final readonly class IssueClusterer
             static fn (IssueCluster $a, IssueCluster $b): int => [$b->suppressedDuplicateCount, $a->clusterId] <=> [$a->suppressedDuplicateCount, $b->clusterId]
         );
 
-        return array_slice($clusters, 0, $this->config->maxClusters);
+        return $clusters;
     }
 
     private function detectKind(AgentIssue $issue): string
