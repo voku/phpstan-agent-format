@@ -119,14 +119,17 @@ final class PhpstanJsonExportIngestorTest
 
     private static function assertTextAfterTheJsonIsSkipped(PhpstanJsonExportIngestor $ingestor): void
     {
-        $json = '{"totals":{"errors":0,"file_errors":1},"files":{"/tmp/a.php":{"errors":1,"messages":[{"message":"Offset 1 does not exist on array{}|array{a: 1}.","line":1}]}},"errors":[]}';
+        $text = 'Offset \'}"\\\' does not exist on array{}|array{a: 1}.';
+        $json = json_encode(['files' => ['/tmp/a.php' => ['messages' => [['message' => $text, 'line' => 1]]]], 'errors' => []], JSON_THROW_ON_ERROR);
         $trailers = [
             "Elapsed time: 1.11 seconds\nPeak memory: 74 MB\n",
+            "PHP Warning:  failed loading /tmp/{project}/extension.php\n",
+            "\n{\"other\": {}}\n",
             "\n ! [WARNING] Result is incomplete because of severe errors.\n\n   Fix these errors first and then re-run PHPStan to get all reported errors.\n",
         ];
         foreach ($trailers as $trailer) {
             $errors = $ingestor->ingest("Note: Using configuration file phpstan.neon.\n" . $json . $trailer)['fileSpecificErrors'];
-            TestCase::assertSame(['Offset 1 does not exist on array{}|array{a: 1}.'], array_map(static fn (ImportedPhpstanError $error): string => $error->getMessage(), $errors), 'PHPStan output on stderr after the JSON should be skipped.');
+            TestCase::assertSame([$text], array_map(static fn (ImportedPhpstanError $error): string => $error->getMessage(), $errors), 'PHPStan output on stderr after the JSON should be skipped.');
         }
 
         foreach ([substr($json, 0, -20), substr($json, 0, -1), '{"files"', 'PHPStan crashed.'] as $broken) {

@@ -411,10 +411,11 @@ final readonly class IssueNormalizer
         $braceDepth = 0;
         $bracketDepth = 0;
         $parenthesisDepth = 0;
+        $structure = TypeStrings::maskLiterals($candidate);
         $length = strlen($candidate);
 
         for ($i = 0; $i < $length; ++$i) {
-            $character = $candidate[$i];
+            $character = $structure[$i];
 
             switch ($character) {
                 case '<':

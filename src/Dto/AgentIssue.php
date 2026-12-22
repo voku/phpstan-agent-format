@@ -105,7 +105,7 @@ final readonly class AgentIssue
     }
 
     /**
-     * @return array{message: string, ruleIdentifier: ?string, location: array{file: string, line: int}, tip?: string, fixable?: bool}
+     * @return array{message: string, ruleIdentifier: ?string, location: array{file: string, line: int}, tip?: string, fixable?: bool, ignorable?: false}
      */
     public function toBriefArray(): array
     {
@@ -121,6 +121,10 @@ final readonly class AgentIssue
 
         if ($this->fixable) {
             $result['fixable'] = true;
+        }
+
+        if (!$this->ignorable) {
+            $result['ignorable'] = false;
         }
 
         return $result;

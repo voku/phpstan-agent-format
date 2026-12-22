@@ -126,7 +126,7 @@ final readonly class PresentationResult
      *         }>,
      *         suppressedDuplicateCount: int,
      *         issueCount: int,
-     *         additionalIssues?: list<array{message: string, ruleIdentifier: ?string, location: array{file: string, line: int}, tip?: string, fixable?: bool}>,
+     *         additionalIssues?: list<array{message: string, ruleIdentifier: ?string, location: array{file: string, line: int}, tip?: string, fixable?: bool, ignorable?: false}>,
      *         additionalIssuesOmitted?: int
      *     }>,
      *     omittedFiles?: list<array{file: string, issues: int}>,

@@ -93,10 +93,33 @@ final class PhpstanJsonExportIngestor
             return json_decode($json, true, 512, JSON_THROW_ON_ERROR);
         } catch (JsonException $exception) {
             // A capture with stderr can end with warnings or, with -v, "Elapsed time: ...".
-            $decoded = json_decode(substr($json, 0, (int) strrpos($json, '}') + 1), true);
-
-            return $decoded ?? throw $exception;
+            return json_decode($this->firstJsonObject($json), true) ?? throw $exception;
         }
+    }
+
+    /**
+     * Everything up to the brace that closes the first one, or an empty string.
+     */
+    private function firstJsonObject(string $text): string
+    {
+        $depth = 0;
+        $inString = false;
+        $length = strlen($text);
+        for ($i = strcspn($text, '{}"'); $i < $length; $i += 1 + strcspn($text, $inString ? '"\\' : '{}"', $i + 1)) {
+            if ($text[$i] === '\\') {
+                // the next character is escaped
+                ++$i;
+            } elseif ($text[$i] === '"') {
+                $inString = !$inString;
+            } else {
+                $depth += $text[$i] === '{' ? 1 : -1;
+                if ($depth === 0) {
+                    return substr($text, 0, $i + 1);
+                }
+            }
+        }
+
+        return '';
     }
 
     private function normalizeJsonPayload(string $payload): string

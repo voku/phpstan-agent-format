@@ -434,7 +434,7 @@ PHP);
 
     private static function assertFixableIssuesAreCounted(): void
     {
-        $messages = [['message' => 'Undefined variable: $a', 'line' => 1, 'identifier' => 'variable.undefined', 'ignorable' => false]];
+        $messages = [['message' => 'Undefined variable: $a', 'line' => 1, 'identifier' => 'variable.undefined']];
         foreach (range(1, 5) as $line) {
             $messages[] = ['message' => "Casting to int something that's already int.", 'line' => $line, 'identifier' => 'cast.useless', 'fixable' => true];
         }
@@ -454,9 +454,14 @@ PHP);
             TestCase::assertTrue(!str_contains($output->buffer, $outputMode === 'markdown' ? '--fix`' : 'fixableIssues'), 'Ignored errors are not reported issues.');
         }
 
+        $syntaxErrors = array_map(
+            static fn (int $line): array => ['message' => 'Syntax error, unexpected T_STRING on line ' . $line, 'line' => $line, 'identifier' => 'phpstan.parse', 'ignorable' => false],
+            [1, 2],
+        );
+        $payload = ['files' => ['/tmp/a.php' => ['messages' => [...$syntaxErrors, ...$messages]]], 'errors' => []];
         foreach (['json' => '"ignorable": false', 'ndjson' => '"ignorable":false'] as $outputMode => $mark) {
-            $report = (new AgentErrorFormatter(['outputMode' => $outputMode]))->formatPhpstanJsonExport($payload);
-            TestCase::assertSame(1, substr_count($report, $mark), $outputMode . ' must mark the one issue that cannot be ignored.');
+            $report = (new AgentErrorFormatter(['outputMode' => $outputMode, 'maxIssuesPerCluster' => 1]))->formatPhpstanJsonExport($payload);
+            TestCase::assertSame(2, substr_count($report, $mark), $outputMode . ' must mark both issues that cannot be ignored, also the one without context.');
         }
     }
 

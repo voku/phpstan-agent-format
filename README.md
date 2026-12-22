@@ -54,7 +54,7 @@ Paste this into your coding agent's system prompt or context:
 > Make the **smallest safe code change**. Do not add ignores, casts or `@var` to silence an error.
 > Re-run PHPStan and confirm that the cluster disappears before moving on.
 > If the report has a `nextStep`, it is incomplete: fix what is shown, then re-run for the rest.
-> If `summary` has `fixableIssues` and you are allowed to edit files, run `vendor/bin/phpstan analyse --fix` first, review the diff and run the report again.
+> If `summary` has `fixableIssues` and you are allowed to edit files, repeat the PHPStan command of this report with `--fix`, same config and same paths. Then review the diff and run the report again.
 
 Recommended agent loop:
 

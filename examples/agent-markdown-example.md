@@ -39,7 +39,7 @@
     19:     }
     20:
     ```
-  - `line 18` (`binaryOp.invalid`) Binary operation "*" between mixed and mixed results in an error.
+  - `line 18` (`binaryOp.invalid`) `Binary operation "*" between mixed and mixed results in an error.`
   - `line 18` (`offsetAccess.nonOffsetAccessible`) Cannot access offset 'price' on mixed.
   - `line 18` (`offsetAccess.nonOffsetAccessible`) Cannot access offset 'quantity' on mixed.
 

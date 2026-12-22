@@ -48,7 +48,9 @@ The report is reworked around one question: what does an agent need to fix the c
 - `redactPatterns`: if a pattern fails on a text, for example because of PCRE's backtrack limit, the text is replaced by a marker. Before, it was printed unredacted. The same marker replaces a text in which a pattern such as `key=.{3}` cut a UTF-8 character; before, such a text ended the run without a report.
 - `relatedDefinition`: a secret that contains `;` or `{` is redacted before the declaration is cut there, so its first part no longer stays visible.
 - Markdown and compact output: line breaks and quotes in messages, titles, refs, rule identifiers and file names can no longer add lines or fields to the report. Quotes and backslashes in quoted compact values are escaped now.
+- Markdown output: messages, tips, definitions and notices that rendering would change, for example `list<Error>`, `image/*` or `__DIR__`, are written as code.
 - `int<…>` and `float<…>` ranges are no longer taken for generic types.
+- The content of quoted string types such as `'HTTP 200 OK'` is no longer taken for a range, a number or a generic type.
 - "Always true/false" errors on one side of `&&`, `||`, `and` and `or` are `redundant-condition`, too, and an unknown attribute class is an `unknown-class`.
 - `empty.notAllowed` and `missingType.checkedException` no longer get hints about dead checks and missing types.
 - Types and symbols are no longer read from the pattern that a message about an ignored error quotes.
