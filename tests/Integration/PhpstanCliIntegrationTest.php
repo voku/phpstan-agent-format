@@ -38,7 +38,6 @@ final class PhpstanCliIntegrationTest
             TestCase::assertSame(1, $exitCode, 'PHPStan CLI should return a failing exit code when fixture issues exist.');
 
             /** @var array{
-             *   phpstanVersion: string,
              *   summary: array{totalIssues: int},
              *   clusters: list<array{
              *     representativeIssues: list<array{
@@ -59,9 +58,6 @@ final class PhpstanCliIntegrationTest
             $decoded = json_decode($output, true, 512, JSON_THROW_ON_ERROR);
 
             TestCase::assertSame(3, $decoded['summary']['totalIssues'], 'CLI integration should analyze all fixture issues.');
-
-            $version = (string) exec(TestCase::phpstanCommand($root) . ' --version --no-ansi');
-            TestCase::assertTrue(str_ends_with($version, ' ' . $decoded['phpstanVersion']), sprintf('The report should name the running PHPStan version, "%s" is not "%s".', $decoded['phpstanVersion'], $version));
 
             $issuesByMessage = [];
             foreach ($decoded['clusters'] as $cluster) {

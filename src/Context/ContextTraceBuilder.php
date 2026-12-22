@@ -4,30 +4,23 @@ declare(strict_types=1);
 
 namespace Voku\PhpstanAgentFormat\Context;
 
+use Voku\PhpstanAgentFormat\Classification\IssueKind;
 use Voku\PhpstanAgentFormat\Dto\ContextTrace;
 use Voku\PhpstanAgentFormat\Dto\FileLocation;
 use Voku\PhpstanAgentFormat\Dto\SymbolContext;
 use Voku\PhpstanAgentFormat\Dto\TraceHop;
-use Voku\PhpstanAgentFormat\Support\IssueClassifier;
 use Voku\PhpstanAgentFormat\Support\PhpstanTipHints;
 
 final class ContextTraceBuilder
 {
-    private const TIP_BULLET = '/^\s*(?:[•-]\s+)*/u';
-
-    /**
-     * Lines of a longer tip are left out, the first one never.
-     */
-    private const TIP_MAX_LENGTH = 500;
-
     public function build(
         FileLocation $location,
         SymbolContext $symbolContext,
         ?string $ruleIdentifier,
-        string $message,
+        string $kind,
         ?FileLocation $nodeLocation = null,
         ?string $nodeType = null,
-        ?string $traitContext = null,
+        ?string $traitUserFile = null,
         ?string $tip = null,
     ): ContextTrace
     {
@@ -73,19 +66,19 @@ final class ContextTraceBuilder
             ));
         }
 
-        if ($traitContext !== null) {
+        if ($traitUserFile !== null) {
             $this->appendHop($hops, new TraceHop(
-                kind: 'trait-context',
-                location: $location,
-                summary: $traitContext,
-                symbol: $this->bestSymbol($symbolContext),
+                kind: 'trait-user',
+                location: new FileLocation($traitUserFile, 1),
+                summary: 'The trait was analysed in the context of the class in this file.',
+                symbol: $symbolContext->className,
                 ruleIdentifier: $ruleIdentifier,
             ));
         }
 
-        if (IssueClassifier::kind($message, $ruleIdentifier, $symbolContext) === IssueClassifier::NULLABLE_PROPAGATION) {
+        if ($kind === IssueKind::NULLABLE) {
             $this->appendHop($hops, new TraceHop(
-                kind: IssueClassifier::NULLABLE_PROPAGATION,
+                kind: 'nullable-propagation',
                 location: $location,
                 summary: 'Nullable value propagated into a stricter type expectation.',
                 symbol: $this->bestSymbol($symbolContext),
@@ -160,39 +153,18 @@ final class ContextTraceBuilder
             return null;
         }
 
-        $plain = PhpstanTipHints::stripFormatting($tip);
-
-        $lines = preg_split('/\R+/', trim($plain));
-        if (!is_array($lines)) {
-            return null;
-        }
-
-        $phpDocOrigin = '';
-        $summary = '';
-        foreach ($lines as $line) {
-            $normalized = trim(preg_replace(self::TIP_BULLET, '', $line) ?? $line);
-            if ($normalized === '' || str_starts_with($normalized, 'Learn more at ')) {
+        foreach (PhpstanTipHints::lines($tip) as $normalized) {
+            if (str_starts_with($normalized, 'Learn more at ')) {
                 continue;
             }
 
             if ($typeOrigin === 'phpdoc' && str_contains(strtolower($normalized), PhpstanTipHints::PHPDOC_TYPE_ORIGIN_FRAGMENT)) {
-                $phpDocOrigin = 'PHPStan reports that the current type certainty comes from PHPDoc.';
-            } elseif ($summary === '') {
-                $summary = 'PHPStan tip: ' . $normalized;
-            } elseif (strlen($summary . ' ' . $normalized) <= self::TIP_MAX_LENGTH) {
-                $summary .= ' ' . $normalized;
-            } else {
-                $summary .= ' [...]';
-                break;
+                return 'PHPStan reports that the current type certainty comes from PHPDoc.';
             }
+
+            return 'PHPStan tip: ' . rtrim($normalized, '.') . '.';
         }
 
-        if ($summary !== '') {
-            $summary = rtrim($summary, '.') . '.';
-        }
-
-        $summary = trim($phpDocOrigin . ' ' . $summary);
-
-        return $summary !== '' ? $summary : null;
+        return null;
     }
 }

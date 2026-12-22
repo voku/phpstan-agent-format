@@ -9,23 +9,24 @@ use PHPStan\Command\AnalysisResult;
 use Voku\PhpstanAgentFormat\Budget\TokenBudgetReducer;
 use Voku\PhpstanAgentFormat\Cluster\IssueClusterer;
 use Voku\PhpstanAgentFormat\Config\AgentFormatConfig;
-use Voku\PhpstanAgentFormat\Dto\AgentIssue;
+use Voku\PhpstanAgentFormat\Context\IssueContextEnricher;
 use Voku\PhpstanAgentFormat\Dto\Notice;
 use Voku\PhpstanAgentFormat\Dto\PresentationResult;
 use Voku\PhpstanAgentFormat\Dto\TokenStats;
 use Voku\PhpstanAgentFormat\Ingestion\PhpstanJsonExportIngestor;
 use Voku\PhpstanAgentFormat\Normalizer\IssueNormalizer;
-use Voku\PhpstanAgentFormat\Support\OptionalGetter;
 
 final readonly class AgentPresentationBuilder
 {
     public const TOOL_NAME = 'phpstan-agent-format';
+    private const UNKNOWN_VERSION = 'unknown';
 
     public function __construct(
         private AgentFormatConfig $config,
         private IssueNormalizer $issueNormalizer,
         private IssueClusterer $issueClusterer,
         private TokenBudgetReducer $tokenBudgetReducer,
+        private IssueContextEnricher $contextEnricher,
     ) {
     }
 
@@ -34,15 +35,7 @@ final readonly class AgentPresentationBuilder
      */
     public function buildFromAnalysisResult(AnalysisResult $analysisResult, array $notices = []): PresentationResult
     {
-        // Exists since PHPStan 2.3.5.
-        $fixableIgnoredErrors = OptionalGetter::call($analysisResult, 'getFixableIgnoredErrors');
-
-        return $this->buildFromNormalizedIssues(
-            $this->issueNormalizer->normalize($analysisResult),
-            $notices,
-            $this->issueNormalizer->isIncomplete($analysisResult->getFileSpecificErrors(), $analysisResult->getNotFileSpecificErrors()),
-            is_array($fixableIgnoredErrors) ? count($fixableIgnoredErrors) : 0,
-        );
+        return $this->buildFromNormalizedIssues($this->issueNormalizer->normalize($analysisResult), $notices);
     }
 
     /**
@@ -59,24 +52,17 @@ final readonly class AgentPresentationBuilder
                 $ingested['notFileSpecificErrors'],
             ),
             $notices,
-            $this->issueNormalizer->isIncomplete($ingested['fileSpecificErrors'], $ingested['notFileSpecificErrors']),
         );
     }
 
     /**
-     * @param list<AgentIssue> $issues
+     * @param list<\Voku\PhpstanAgentFormat\Dto\AgentIssue> $issues
      * @param list<Notice> $notices
      */
-    private function buildFromNormalizedIssues(array $issues, array $notices, bool $incomplete, int $fixableIgnoredIssues = 0): PresentationResult
+    private function buildFromNormalizedIssues(array $issues, array $notices): PresentationResult
     {
-        $allClusters = $this->issueClusterer->clusterAll($issues);
-        $clusters = array_slice($allClusters, 0, $this->config->maxClusters);
-        $omittedClusters = array_slice($allClusters, $this->config->maxClusters);
-
-        $omittedIssues = 0;
-        foreach ($omittedClusters as $cluster) {
-            $omittedIssues += count($cluster->representativeIssues) + $cluster->suppressedDuplicateCount;
-        }
+        $allClusters = $this->issueClusterer->cluster($issues);
+        $clusters = array_map($this->contextEnricher->enrich(...), array_slice($allClusters, 0, $this->config->maxClusters));
 
         $suppressedDuplicates = 0;
         foreach ($clusters as $cluster) {
@@ -91,11 +77,7 @@ final readonly class AgentPresentationBuilder
             clusters: $clusters,
             tokenStats: new TokenStats(0, $this->config->tokenBudget, false),
             notices: $notices,
-            omittedClusters: count($omittedClusters),
-            omittedIssues: $omittedIssues,
-            incomplete: $incomplete,
-            fixableIssues: count(array_filter($issues, static fn (AgentIssue $issue): bool => $issue->fixable)),
-            fixableIgnoredIssues: $fixableIgnoredIssues,
+            omittedClusters: array_slice($allClusters, $this->config->maxClusters),
         );
 
         return $this->tokenBudgetReducer->reduce($presentation);
@@ -103,21 +85,14 @@ final readonly class AgentPresentationBuilder
 
     private function phpstanVersion(): string
     {
-        if (!class_exists(InstalledVersions::class)) {
-            return 'unknown';
-        }
-
-        // The phar has its own dataset with phpstan/phpstan-src as the root, which is the version that runs, and with
-        // phpstan/phpstan only as a replaced package without a version. Hence InstalledVersions::getPrettyVersion() is null there.
-        foreach (['phpstan/phpstan-src', 'phpstan/phpstan'] as $package) {
-            foreach (InstalledVersions::getAllRawData() as $installed) {
-                $version = $installed['versions'][$package]['pretty_version'] ?? '';
-                if ($version !== '') {
-                    return $version;
-                }
+        // Not getPrettyVersion(): inside PHPStan it answers for the PHAR, which has no version, before the project.
+        foreach (InstalledVersions::getAllRawData() as $installed) {
+            $version = $installed['versions']['phpstan/phpstan']['pretty_version'] ?? null;
+            if ($version !== null) {
+                return $version;
             }
         }
 
-        return 'unknown';
+        return self::UNKNOWN_VERSION;
     }
 }

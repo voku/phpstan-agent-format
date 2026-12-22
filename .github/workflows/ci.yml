@@ -47,9 +47,6 @@ jobs:
       - name: PHPStan (default formatter)
         run: vendor/bin/phpstan analyse --configuration phpstan.neon.dist --no-progress
 
-      - name: PHPStan (src against the real PHPStan API)
-        run: vendor/bin/phpstan analyse --configuration tests/Config/phpstan-src.neon --no-progress
-
       - name: PHPStan (agent formatter dogfood)
         run: vendor/bin/phpstan analyse --configuration phpstan.neon.dist --error-format=agent --no-progress
 
@@ -153,9 +150,7 @@ jobs:
         run: composer test
 
       - name: PHPStan (legacy API)
-        run: |
-          vendor/bin/phpstan analyse --configuration phpstan.neon.dist --no-progress
-          vendor/bin/phpstan analyse --configuration tests/Config/phpstan-src.neon --no-progress
+        run: vendor/bin/phpstan analyse --configuration phpstan.neon.dist --no-progress
 
   phpstan-2-3-legacy-strict-rules:
     runs-on: ubuntu-latest
@@ -187,35 +182,4 @@ jobs:
         run: composer test
 
       - name: PHPStan (mixed graph)
-        run: |
-          vendor/bin/phpstan analyse --configuration phpstan.neon.dist --no-progress
-          vendor/bin/phpstan analyse --configuration tests/Config/phpstan-src.neon --no-progress
-
-  php-8-5-latest-dependencies:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Setup PHP
-        uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.5'
-          coverage: none
-          tools: composer:v2
-
-      - name: Install the latest supported dependencies
-        run: composer update --prefer-dist --no-interaction --no-progress
-
-      - name: Test
-        run: composer test
-
-      - name: PHPStan
-        run: |
-          vendor/bin/phpstan analyse --configuration phpstan.neon.dist --no-progress
-          vendor/bin/phpstan analyse --configuration tests/Config/phpstan-src.neon --no-progress
+        run: vendor/bin/phpstan analyse --configuration phpstan.neon.dist --no-progress

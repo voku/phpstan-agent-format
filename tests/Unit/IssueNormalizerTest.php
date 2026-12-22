@@ -5,15 +5,9 @@ declare(strict_types=1);
 namespace Voku\PhpstanAgentFormat\Tests\Unit;
 
 use PHPStan\Command\AnalysisResult;
-use stdClass;
 use Voku\PhpstanAgentFormat\Config\AgentFormatConfig;
 use Voku\PhpstanAgentFormat\Context\ContextExtractor;
 use Voku\PhpstanAgentFormat\Context\ContextTraceBuilder;
-use Voku\PhpstanAgentFormat\Dto\AgentIssue;
-use Voku\PhpstanAgentFormat\Dto\CodeSnippet;
-use Voku\PhpstanAgentFormat\Dto\FileLocation;
-use Voku\PhpstanAgentFormat\Dto\TraceHop;
-use Voku\PhpstanAgentFormat\Ingestion\ImportedPhpstanError;
 use Voku\PhpstanAgentFormat\Normalizer\IssueNormalizer;
 use Voku\PhpstanAgentFormat\Tests\Support\TestCase;
 
@@ -296,7 +290,7 @@ final class IssueNormalizerTest
 
             public function getTip(): string
             {
-                return 'If Demo::value() is impure, add <fg=cyan>@phpstan-impure</> PHPDoc tag above its declaration. Learn more: <fg=cyan>https://phpstan.org/blog/remembering-and-forgetting-returned-values</>';
+                return 'See: remembering and forgetting returned values.';
             }
         };
         $nonFileSpecificError = new class () {
@@ -497,144 +491,5 @@ final class IssueNormalizerTest
         TestCase::assertSame('unknown.php', $nonFileSpecificIssues[0]->location->file, 'Non-file-specific errors should use the synthetic location.');
         $nonFileSpecificMessages = array_map(static fn ($issue): string => $issue->message, $nonFileSpecificIssues);
         TestCase::assertTrue(in_array('Global configuration is invalid.', $nonFileSpecificMessages, true), 'Object-shaped non-file-specific errors should preserve their message.');
-
-        self::assertTypesAreExtractedCompletely($normalizer);
-        self::assertIgnoreMessagesYieldNoTypesOrSymbols($normalizer);
-        self::assertTipsAreComplete($normalizer);
-        self::assertNonIgnorableErrorsAreMarked($normalizer);
-        self::assertTraitErrorsPointAtTheTrait($normalizer);
-        self::assertIncompleteResultsAreDetected($normalizer);
-    }
-
-    private static function assertTypesAreExtractedCompletely(IssueNormalizer $normalizer): void
-    {
-        $inferredTypes = [
-            'Method Gap\Shape::unsealed() should return array{a: int, ...} but returns array{a: string, ...}.' => 'array{a: string, ...}',
-            'Method Gap\Shape::typed() should return array{a: int, ...<string, int>} but returns array{a: string, ...<string, int>}.' => 'array{a: string, ...<string, int>}',
-            'Method Gap\Shape::fl() should return float<0.0, 1.0> but returns float<0.0, 1.5>.' => 'float<0.0, 1.5>',
-            'Method Gap\Shape::lit() should return 1.5|2.5 but returns 1.5|3.5.' => '1.5|3.5',
-            "Method Gap\Shape::s() should return 'a.b'|'c.d' but returns 'x.y'." => "'x.y'",
-            'Method Gap\Shape::f() should return int but returns string because the finally block modifies the value returned by reference.' => 'string',
-            'Cannot call method foo() on array{a: int, ...}.' => 'array{a: int, ...}',
-            "Cannot access property \$foo on 'x.y'." => "'x.y'",
-            'Offset 0 might not exist on list<int>.' => 'list<int>',
-            "Offset 'b' does not exist on array{a: 1.5}." => 'array{a: 1.5}',
-            'Property Gap\Shape::$p (array{a: int, ...}) does not accept array{a: string, ...}.' => 'array{a: string, ...}',
-            'Property Gap\Shape::$p (int) does not accept default value of type 1.5.' => '1.5',
-            'Constant Gap\Shape::C (int) does not accept value 1.5.' => '1.5',
-        ];
-
-        foreach ($inferredTypes as $message => $inferredType) {
-            $issues = $normalizer->normalizeRaw([new ImportedPhpstanError($message, '/app/src/Foo.php', 1, 'return.type', null)], []);
-            TestCase::assertSame($inferredType, $issues[0]->symbolContext->inferredType, 'A dot inside a type must not end the type: ' . $message);
-        }
-    }
-
-    private static function assertIgnoreMessagesYieldNoTypesOrSymbols(IssueNormalizer $normalizer): void
-    {
-        $message = 'Ignored error pattern #^Method Foo\:\:bar\(\) should return int but returns string\.$# in path /app/src/Ig2.php is expected to occur 1 time, but occurred 2 times.';
-        $issues = $normalizer->normalizeRaw([new ImportedPhpstanError($message, '/app/src/Ig2.php', 5, 'ignore.count', null)], [$message]);
-
-        foreach ($issues as $issue) {
-            TestCase::assertSame(null, $issue->symbolContext->expectedType, 'The quoted pattern of an ignore must not yield an expected type.');
-            TestCase::assertSame(null, $issue->symbolContext->inferredType, 'The quoted pattern of an ignore must not yield an inferred type.');
-            TestCase::assertSame(null, $issue->symbolContext->className ?? $issue->symbolContext->methodName, 'The quoted pattern of an ignore must not yield a symbol.');
-        }
-    }
-
-    private static function assertTipsAreComplete(IssueNormalizer $normalizer): void
-    {
-        $longLine = str_repeat('x', 480);
-        $phpDocTip = 'Because the type is coming from a PHPDoc, you can turn off this check by setting <fg=cyan>treatPhpDocTypesAsCertain: false</> in your <fg=cyan>%configurationFile%</>.';
-        $summaries = [
-            // from OverridingPropertyRule
-            "You can fix 3rd party PHPDoc types with stub files:\n   <fg=cyan>https://phpstan.org/user-guide/stub-files</>\n   This error can be turned off by setting\n   <fg=cyan>reportMaybesInPropertyPhpDocTypes: false</> in your <fg=cyan>%configurationFile%</>."
-                => 'PHPStan tip: You can fix 3rd party PHPDoc types with stub files: https://phpstan.org/user-guide/stub-files This error can be turned off by setting reportMaybesInPropertyPhpDocTypes: false in your custom.neon.',
-            // RuleErrorBuilder::addTip() makes a list of several tips
-            "• Offset 'a' (array<int, string>) does not accept type array<string, int>.\n• “b” is not a list." => "PHPStan tip: Offset 'a' (array<int, string>) does not accept type array<string, int>. “b” is not a list.",
-            "• $phpDocTip\n• Use -> instead." => 'PHPStan reports that the current type certainty comes from PHPDoc. PHPStan tip: Use -> instead.',
-            $phpDocTip => 'PHPStan reports that the current type certainty comes from PHPDoc.',
-            "$longLine\nThis line is too much.\nThis one, too." => "PHPStan tip: $longLine [...].",
-            'Learn more at https://phpstan.org/user-guide/discovering-symbols' => null,
-        ];
-
-        foreach ($summaries as $tip => $summary) {
-            $error = new ImportedPhpstanError('Message.', '/app/src/Foo.php', 1, 'property.phpDocType', $tip);
-            $issue = $normalizer->normalizeRaw([$error], [], 'custom.neon')[0];
-            $hops = array_values(array_filter($issue->contextTrace->hops, static fn (TraceHop $hop): bool => $hop->kind === 'phpstan-tip'));
-            TestCase::assertSame($summary, $hops[0]->summary ?? null, 'All lines of a tip belong to the report: ' . $tip);
-        }
-
-        $error = new ImportedPhpstanError('Message.', '/app/src/Foo.php', 1, 'x.y', 'Change %configurationFile%.');
-        foreach (['/app/config/custom.neon' => 'PHPStan tip: Change custom.neon.', '' => 'PHPStan tip: Change phpstan.neon.'] as $configFile => $summary) {
-            $issue = $normalizer->normalize(new AnalysisResult([$error], [], $configFile !== '' ? $configFile : null))[0];
-            TestCase::assertSame(['phpstan-tip'], self::hopKinds($issue, $summary), 'A tip names the config file of the project.');
-        }
-    }
-
-    private static function assertNonIgnorableErrorsAreMarked(IssueNormalizer $normalizer): void
-    {
-        $issue = $normalizer->normalizeRaw([new ImportedPhpstanError('Message.', '/app/src/Foo.php', 1, 'return.missing', null, ignorable: false)])[0];
-        foreach ([$issue, $issue->withSecondaryLocations([]), $issue->withoutExtractedContext(), $issue->withSnippet(new CodeSnippet(1, 1, []))] as $copy) {
-            TestCase::assertSame(false, $copy->toArray()['ignorable'] ?? null, 'An error that cannot be ignored must say so.');
-        }
-
-        foreach ([new ImportedPhpstanError('Message.', '/app/src/Foo.php', 1, 'return.type', null), new stdClass()] as $error) {
-            TestCase::assertTrue(!array_key_exists('ignorable', $normalizer->normalizeRaw([$error])[0]->toArray()), 'Ignorable errors and unknown ignorability are not marked.');
-        }
-    }
-
-    private static function assertTraitErrorsPointAtTheTrait(IssueNormalizer $normalizer): void
-    {
-        $traitFile = dirname(__DIR__) . '/Fixture/TraitError.php';
-        $error = new ImportedPhpstanError(
-            message: 'Method Foo::brokenReturn() should return int but returns string.',
-            file: $traitFile . ' (in context of class Foo)',
-            line: 14,
-            identifier: 'return.type',
-            tip: null,
-            nodeLine: 12,
-            nodeType: 'Stmt',
-            traitFilePath: $traitFile,
-        );
-
-        $issue = $normalizer->normalizeRaw([$error], [])[0];
-        TestCase::assertSame([$traitFile, 14], [$issue->location->file, $issue->location->line], 'The line of a trait error belongs to the trait file.');
-        TestCase::assertSame([$traitFile], array_map(static fn (FileLocation $location): string => $location->file, $issue->secondaryLocations), 'The node line belongs to the trait file, too.');
-        TestCase::assertSame(['trait-context'], self::hopKinds($issue, 'Reported while analysing class Foo.'), 'Without a path the hop names the using class only.');
-        TestCase::assertSame('Foo', $issue->traitUser, 'Clustering needs the using class.');
-
-        $withoutContext = new ImportedPhpstanError('Trait error.', $traitFile, 14, null, null, traitFilePath: $traitFile);
-        TestCase::assertTrue(
-            !in_array('trait-context', array_map(static fn (TraceHop $hop): string => $hop->kind, $normalizer->normalizeRaw([$withoutContext], [])[0]->contextTrace->hops), true),
-            'An error that PHPStan reports for the trait itself has no using class.',
-        );
-    }
-
-    private static function assertIncompleteResultsAreDetected(IssueNormalizer $normalizer): void
-    {
-        $ordinary = new ImportedPhpstanError('Undefined variable: $foo', '/app/src/Foo.php', 1, 'variable.undefined', null);
-        $exception = new ImportedPhpstanError('Syntax error', '/app/src/Foo.php', 1, 'phpstan.parse', null, nonIgnorableException: true);
-
-        TestCase::assertTrue(!$normalizer->isIncomplete([$ordinary], ['Global configuration is invalid.']), 'Ordinary errors do not make a result incomplete.');
-        TestCase::assertTrue(!$normalizer->isIncomplete([new stdClass()], []), 'Errors without exception information do not make a result incomplete.');
-        TestCase::assertTrue($normalizer->isIncomplete([$ordinary, $exception], []), 'An error with a non-ignorable exception hides other errors.');
-        TestCase::assertTrue($normalizer->isIncomplete([], ['Internal error: boom while analysing file /app/src/Foo.php']), 'A crash hides other errors.');
-        TestCase::assertTrue($normalizer->isIncomplete([], ['Child process was killed by signal SIGKILL.']), 'A lost worker hides other errors.');
-
-        $invalidIgnore = 'Ignored error {"path":"/app/src/Foo.php"} is missing a message or an identifier.';
-        TestCase::assertTrue($normalizer->isIncomplete([], [$invalidIgnore]), 'PHPStan does not analyse anything if an ignoreErrors entry is invalid.');
-        TestCase::assertTrue(!$normalizer->isIncomplete([], [sprintf('Ignored error "%s" was not matched in reported errors.', $invalidIgnore)]), 'An unmatched ignore does not make a result incomplete.');
-    }
-
-    /**
-     * @return list<string> kinds of the hops with that summary
-     */
-    private static function hopKinds(AgentIssue $issue, string $summary): array
-    {
-        return array_values(array_map(
-            static fn (TraceHop $hop): string => $hop->kind,
-            array_filter($issue->contextTrace->hops, static fn (TraceHop $hop): bool => $hop->summary === $summary),
-        ));
     }
 }

@@ -16,23 +16,23 @@ use Voku\PhpstanAgentFormat\Contract\AgentSerializerInterface;
 use Voku\PhpstanAgentFormat\Context\ContextExtractor;
 use Voku\PhpstanAgentFormat\Context\ContextTraceBuilder;
 use Voku\PhpstanAgentFormat\Context\DocblockExtractor;
+use Voku\PhpstanAgentFormat\Context\IssueContextEnricher;
 use Voku\PhpstanAgentFormat\Context\RelatedDefinitionExtractor;
 use Voku\PhpstanAgentFormat\Context\Redactor;
 use Voku\PhpstanAgentFormat\Context\PhpSymbolScanner;
+use Voku\PhpstanAgentFormat\Context\SymbolFileLocator;
 use Voku\PhpstanAgentFormat\Dto\Notice;
 use Voku\PhpstanAgentFormat\ItpContext\ArchitectureNoticeBuilder;
 use Voku\PhpstanAgentFormat\Normalizer\IssueNormalizer;
-use Voku\PhpstanAgentFormat\Serializer\CompactTextAgentSerializer;
-use Voku\PhpstanAgentFormat\Serializer\JsonAgentSerializer;
-use Voku\PhpstanAgentFormat\Serializer\MarkdownAgentSerializer;
-use Voku\PhpstanAgentFormat\Serializer\NdjsonAgentSerializer;
-use Voku\PhpstanAgentFormat\Serializer\ToonAgentSerializer;
+use Voku\PhpstanAgentFormat\Serializer\SerializerFactory;
+use Voku\PhpstanAgentFormat\Support\Utf8;
 
 final class AgentErrorFormatter implements ErrorFormatter
 {
     private readonly AgentFormatConfig $config;
     private readonly AgentPresentationBuilder $presentationBuilder;
     private readonly Redactor $redactor;
+    private readonly AgentSerializerInterface $serializer;
 
     /**
      * @param array<string, mixed> $parameters
@@ -44,8 +44,10 @@ final class AgentErrorFormatter implements ErrorFormatter
         ?TokenBudgetReducer $tokenBudgetReducer = null,
         ?AgentFormatConfig $config = null,
         private readonly ArchitectureNoticeBuilder $architectureNotices = new ArchitectureNoticeBuilder(),
+        SymbolFileLocator $symbolFileLocator = new SymbolFileLocator(),
     ) {
         $this->config = $config ?? AgentFormatConfig::fromParameters($parameters);
+        $this->serializer = SerializerFactory::forMode($this->config->outputMode);
         $symbolScanner = new PhpSymbolScanner();
         $redactor = $this->redactor = new Redactor($this->config->redactPatterns);
         $this->presentationBuilder = new AgentPresentationBuilder(
@@ -54,18 +56,21 @@ final class AgentErrorFormatter implements ErrorFormatter
                 new ContextExtractor($this->config, $redactor),
                 new ContextTraceBuilder(),
                 $this->config,
-                new DocblockExtractor($symbolScanner, $redactor),
-                new RelatedDefinitionExtractor($symbolScanner, $redactor),
             ),
             $issueClusterer ?? new IssueClusterer($this->config),
-            $tokenBudgetReducer ?? new TokenBudgetReducer($this->config),
+            $tokenBudgetReducer ?? new TokenBudgetReducer($this->config, $this->serializer),
+            new IssueContextEnricher(
+                $this->config,
+                new DocblockExtractor($symbolScanner, $redactor),
+                new RelatedDefinitionExtractor($symbolScanner, $redactor, $symbolFileLocator),
+            ),
         );
     }
 
     public function formatErrors(AnalysisResult $analysisResult, Output $output): int
     {
-        $serialized = $this->serializerForMode($this->config->outputMode)
-            ->serialize($this->presentationBuilder->buildFromAnalysisResult($analysisResult, $this->architectureNotices($analysisResult)));
+        $serialized = Utf8::scrub($this->serializer
+            ->serialize($this->presentationBuilder->buildFromAnalysisResult($analysisResult, $this->architectureNotices($analysisResult))));
 
         $output->writeRaw($serialized);
 
@@ -77,8 +82,8 @@ final class AgentErrorFormatter implements ErrorFormatter
      */
     public function formatPhpstanJsonExport(array|string $payload): string
     {
-        return $this->serializerForMode($this->config->outputMode)
-            ->serialize($this->presentationBuilder->buildFromPhpstanJsonExport($payload));
+        return Utf8::scrub($this->serializer
+            ->serialize($this->presentationBuilder->buildFromPhpstanJsonExport($payload)));
     }
 
     /**
@@ -132,16 +137,5 @@ final class AgentErrorFormatter implements ErrorFormatter
         }
 
         return $redacted;
-    }
-
-    private function serializerForMode(string $mode): AgentSerializerInterface
-    {
-        return match ($mode) {
-            'agentToon' => new ToonAgentSerializer(),
-            'agentNdjson' => new NdjsonAgentSerializer(),
-            'agentMarkdown' => new MarkdownAgentSerializer(),
-            'agentCompact' => new CompactTextAgentSerializer(),
-            default => new JsonAgentSerializer(),
-        };
     }
 }

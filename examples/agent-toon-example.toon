@@ -1,189 +1,129 @@
 tool: phpstan-agent-format
-phpstanVersion: 2.4.1
+phpstanVersion: 2.3.7
 summary:
-  totalIssues: 3
-  clusters: 2
-  suppressedDuplicates: 0
+  totalIssues: 17
+  clusters: 8
+  suppressedDuplicates: 1
   tokenStats:
-    estimatedTokens: 1540
+    estimatedTokens: 2370
     tokenBudget: 12000
     wasReduced: false
-identifierDocs: "https://phpstan.org/error-identifiers/{ruleIdentifier}"
-clusters[2]:
-  - clusterId: 431dea981fff
-    kind: nullable-propagation
-    ruleIdentifier: argument.type
-    rootCauseSummary: Nullable value reaches a non-null expectation.
-    repairStrategySummary: Guard against null or fix its source; accept null in the target only if null is valid in the domain.
-    confidence: 0.65
-    affectedFiles[2]: "src/UserMailer.php:21","src/UserMailer.php:22"
+repairGuide[4]{kind,rootCauseSummary,repairStrategySummary}:
+  unknown-class,"PHPStan cannot find this class, so code that uses it is effectively unchecked.","Fix the name or import. If the class exists, make it discoverable (dependency, autoload, scanFiles/scanDirectories). Re-run before fixing dependent errors."
+  untyped-mixed-value,A value of type mixed has no usable type at its source.,"Type the source once (parameter, property, return type or PHPDoc) or validate the value where it enters the code. Do not cast or add @var at each use."
+  nullable-propagation,Nullable value reaches a non-null expectation.,"Handle null where the value is produced, or guard before use. Accept null in the target type only if null is valid there."
+  undefined-member-from-inferred-type,The inferred type does not define the accessed member.,Check the member name and the receiver type. Correct the type at its source or narrow the receiver before access.
+clusters[8]:
+  - clusterId: dd17f67d2dd7
+    kind: unknown-class
+    ruleIdentifier: class.notFound
+    issueCount: 2
+    scope: "Order::export (lines 21-24)"
     representativeIssues[2]:
-      - id: 48af307e3a7a91401066d13b6bfbb970b14d012c
-        message: "Parameter #1 $email of method UserMailer::send() expects string, string|null given."
-        ruleIdentifier: argument.type
-        location:
-          file: src/UserMailer.php
-          line: 22
-        symbolContext:
-          className: UserMailer
-          methodName: "UserMailer::send"
-          propertyName: null
-          functionName: null
-          parameterName: email
-          expectedType: string
-          inferredType: string|null
-          typeOrigin: argument.type
-        snippet:
-          startLine: 20
-          highlightLine: 22
-          lines[5]: "        $email = $this->users->findEmail($userId);","        $this->send($email);","        $this->send($email);","    }","}"
-        contextTrace:
-          hops[3]:
-            - kind: primary
-              location:
-                file: src/UserMailer.php
-                line: 22
-              summary: Primary static-analysis finding.
-              symbol: "UserMailer::send($email)"
-              ruleIdentifier: argument.type
-            - kind: type-origin
-              location:
-                file: src/UserMailer.php
-                line: 22
-              summary: "Type origin: argument.type."
-              symbol: string|null
-              ruleIdentifier: argument.type
-            - kind: nullable-propagation
-              location:
-                file: src/UserMailer.php
-                line: 22
-              summary: Nullable value propagated into a stricter type expectation.
-              symbol: "UserMailer::send($email)"
-              ruleIdentifier: argument.type
-        rootCauseSummary: Nullable value reaches a non-null expectation.
-        repairStrategySummary: Guard against null or fix its source; accept null in the target only if null is valid in the domain.
-        secondaryLocations[0]:
-        relatedDefinition:
-          file: src/UserMailer.php
-          line: 11
-          endLine: 15
-          symbol: "UserMailer::send"
-          kind: method
-          snippet[1]: "#[Route(path: '/send')] public function send(string $email): void {"
-          attributes[1]: "Route({\"path\":\"/send\"})"
-      - id: b9f012ed205c0e26c174af31888ec2e86bcd156e
-        message: "Parameter #1 $email of method UserMailer::send() expects string, string|null given."
-        ruleIdentifier: argument.type
-        location:
-          file: src/UserMailer.php
-          line: 21
-        symbolContext:
-          className: UserMailer
-          methodName: "UserMailer::send"
-          propertyName: null
-          functionName: null
-          parameterName: email
-          expectedType: string
-          inferredType: string|null
-          typeOrigin: argument.type
+      - location: "tests/Fixture/Shop/Order.php:21"
+        message: "Parameter $writer of method Voku\\PhpstanAgentFormat\\Tests\\Fixture\\Shop\\Order::export() has invalid type Voku\\PhpstanAgentFormat\\Tests\\Fixture\\Shop\\CsvWriter."
         snippet:
           startLine: 19
-          highlightLine: 21
-          lines[6]: "    {","        $email = $this->users->findEmail($userId);","        $this->send($email);","        $this->send($email);","    }","}"
-        contextTrace:
-          hops[3]:
-            - kind: primary
-              location:
-                file: src/UserMailer.php
-                line: 21
-              summary: Primary static-analysis finding.
-              symbol: "UserMailer::send($email)"
-              ruleIdentifier: argument.type
-            - kind: type-origin
-              location:
-                file: src/UserMailer.php
-                line: 21
-              summary: "Type origin: argument.type."
-              symbol: string|null
-              ruleIdentifier: argument.type
-            - kind: nullable-propagation
-              location:
-                file: src/UserMailer.php
-                line: 21
-              summary: Nullable value propagated into a stricter type expectation.
-              symbol: "UserMailer::send($email)"
-              ruleIdentifier: argument.type
-        rootCauseSummary: Nullable value reaches a non-null expectation.
-        repairStrategySummary: Guard against null or fix its source; accept null in the target only if null is valid in the domain.
-        secondaryLocations[0]:
-        relatedDefinition:
-          file: src/UserMailer.php
-          line: 11
-          endLine: 15
-          symbol: "UserMailer::send"
-          kind: method
-          snippet[1]: "#[Route(path: '/send')] public function send(string $email): void {"
-          attributes[1]: "Route({\"path\":\"/send\"})"
-    suppressedDuplicateCount: 0
-  - clusterId: a0e52c3096cc
+          lines[6]: "}","","public function export(CsvWriter $writer): void","{","    $writer->write($this);","}"
+      - line: 23
+        message: "Call to method write() on an unknown class Voku\\PhpstanAgentFormat\\Tests\\Fixture\\Shop\\CsvWriter."
+  - clusterId: 9983455420b4
+    kind: untyped-mixed-value
+    ruleIdentifier: foreach.nonIterable
+    issueCount: 4
+    scope: "Cart::total (lines 11-22)"
+    representativeIssues[3]:
+      - location: "tests/Fixture/Shop/Cart.php:17"
+        message: "Argument of an invalid type mixed supplied for foreach, only iterables are supported."
+        snippet:
+          startLine: 15
+          lines[6]: "{","    $total = 0;","    foreach ($payload['items'] as $item) {","        $total += $item['price'] * $item['quantity'];","    }",""
+      - line: 18
+        rule: binaryOp.invalid
+        message: "Binary operation \"*\" between mixed and mixed results in an error."
+      - line: 18
+        rule: offsetAccess.nonOffsetAccessible
+        message: Cannot access offset 'price' on mixed.
+    additionalIssues[1]{line,rule,message}:
+      18,offsetAccess.nonOffsetAccessible,Cannot access offset 'quantity' on mixed.
+  - clusterId: d36e1b960d95
+    kind: same-rule-same-symbol
+    ruleIdentifier: return.type
+    issueCount: 2
+    scope: "FormatsPrice::formatPrice (lines 9-12)"
+    representativeIssues[2]:
+      - location: "tests/Fixture/Shop/FormatsPrice.php:11"
+        message: "Method Voku\\PhpstanAgentFormat\\Tests\\Fixture\\Shop\\Cart::formatPrice() should return string but returns (float|int)."
+        snippet:
+          startLine: 9
+          lines[5]: "    public function formatPrice(int $cents): string","    {","        return $cents / 100;","    }","}"
+      - line: 11
+        message: "Method Voku\\PhpstanAgentFormat\\Tests\\Fixture\\Shop\\Order::formatPrice() should return string but returns (float|int)."
+  - clusterId: 5d3f0b8543fb
     kind: nullable-propagation
     ruleIdentifier: argument.type
-    rootCauseSummary: Nullable value reaches a non-null expectation.
-    repairStrategySummary: Guard against null or fix its source; accept null in the target only if null is valid in the domain.
-    confidence: 0.6000000000000001
-    affectedFiles[1]: "src/UserRepository.php:19"
+    issueCount: 2
+    affectedFiles[2]: "tests/Fixture/Shop/InvoiceService.php:17","tests/Fixture/Shop/ReminderService.php:15"
     representativeIssues[1]:
-      - id: 6a601338069b8ccdbcc98b7a3e950ed3d6158bc6
-        message: "Parameter #1 $id of method UserRepository::findEmail() expects int, int|null given."
-        ruleIdentifier: argument.type
-        location:
-          file: src/UserRepository.php
-          line: 19
-        symbolContext:
-          className: UserRepository
-          methodName: "UserRepository::findEmail"
-          propertyName: null
-          functionName: null
-          parameterName: id
-          expectedType: int
-          inferredType: int|null
-          typeOrigin: argument.type
+      - location: "tests/Fixture/Shop/InvoiceService.php:17"
+        message: "Parameter #1 $recipient of method Voku\\PhpstanAgentFormat\\Tests\\Fixture\\Shop\\Mailer::send() expects non-empty-string, non-empty-string|null given."
+        definition: "tests/Fixture/Shop/Mailer.php:12-15 public function send(string $recipient, string $body): void"
         snippet:
-          startLine: 17
-          highlightLine: 19
-          lines[5]: "    public function currentEmail(?int $id): ?string","    {","        return $this->findEmail($id);","    }","}"
-        contextTrace:
-          hops[3]:
-            - kind: primary
-              location:
-                file: src/UserRepository.php
-                line: 19
-              summary: Primary static-analysis finding.
-              symbol: "UserRepository::findEmail($id)"
-              ruleIdentifier: argument.type
-            - kind: type-origin
-              location:
-                file: src/UserRepository.php
-                line: 19
-              summary: "Type origin: argument.type."
-              symbol: int|null
-              ruleIdentifier: argument.type
-            - kind: nullable-propagation
-              location:
-                file: src/UserRepository.php
-                line: 19
-              summary: Nullable value propagated into a stricter type expectation.
-              symbol: "UserRepository::findEmail($id)"
-              ruleIdentifier: argument.type
-        rootCauseSummary: Nullable value reaches a non-null expectation.
-        repairStrategySummary: Guard against null or fix its source; accept null in the target only if null is valid in the domain.
-        secondaryLocations[0]:
-        relatedDefinition:
-          file: src/UserRepository.php
-          line: 12
-          endLine: 15
-          symbol: "UserRepository::findEmail"
-          kind: method
-          snippet[1]: "public function findEmail(int $id): ?string {"
-          attributes[0]:
-    suppressedDuplicateCount: 0
+          startLine: 15
+          lines[5]: "        $customer = $this->customers->find($customerId);","","        $this->mailer->send($customer->email(), 'Your invoice is ready.');","    }","}"
+    suppressedDuplicateCount: 1
+  - clusterId: b9ac790026df
+    kind: undefined-member-from-inferred-type
+    ruleIdentifier: method.notFound
+    issueCount: 2
+    scope: "Order::ship (lines 11-14)"
+    representativeIssues[2]:
+      - location: "tests/Fixture/Shop/Order.php:13"
+        message: "Call to an undefined method Voku\\PhpstanAgentFormat\\Tests\\Fixture\\Shop\\Customer::shippingAddress()."
+        definition: "tests/Fixture/Shop/Customer.php:7-20 final class Customer"
+        snippet:
+          startLine: 11
+          lines[6]: "public function ship(Customer $customer): string","{","    return $customer->shippingAddress();","}","","public function bill(Customer $customer): string"
+      - line: 13
+        rule: return.type
+        message: "Method Voku\\PhpstanAgentFormat\\Tests\\Fixture\\Shop\\Order::ship() should return string but returns mixed."
+  - clusterId: "775037e54849"
+    kind: undefined-member-from-inferred-type
+    ruleIdentifier: method.notFound
+    issueCount: 2
+    scope: "Order::bill (lines 16-19)"
+    representativeIssues[2]:
+      - location: "tests/Fixture/Shop/Order.php:18"
+        message: "Call to an undefined method Voku\\PhpstanAgentFormat\\Tests\\Fixture\\Shop\\Customer::billingAddress()."
+        definition: "tests/Fixture/Shop/Customer.php:7-20 final class Customer"
+        snippet:
+          startLine: 16
+          lines[6]: "public function bill(Customer $customer): string","{","    return $customer->billingAddress();","}","","public function export(CsvWriter $writer): void"
+      - line: 18
+        rule: return.type
+        message: "Method Voku\\PhpstanAgentFormat\\Tests\\Fixture\\Shop\\Order::bill() should return string but returns mixed."
+  - clusterId: 7304b4cc1306
+    kind: same-rule-same-symbol
+    ruleIdentifier: argument.type
+    issueCount: 2
+    scope: "Mailer::send (lines 16-19)"
+    representativeIssues[2]:
+      - location: "tests/Fixture/Shop/Queue/Mailer.php:18"
+        message: "Parameter #1 $cents of method Voku\\PhpstanAgentFormat\\Tests\\Fixture\\Shop\\Cart::formatPrice() expects int, string given."
+        definition: "tests/Fixture/Shop/FormatsPrice.php:9-12 public function formatPrice(int $cents): string"
+        snippet:
+          startLine: 16
+          lines[5]: "    public function send(string $recipient, Cart $cart): void","    {","        $this->mailer->send($recipient, $cart->formatPrice('100'));","    }","}"
+      - line: 18
+        message: "Parameter #1 $recipient of method Voku\\PhpstanAgentFormat\\Tests\\Fixture\\Shop\\Mailer::send() expects non-empty-string, string given."
+        definition: "tests/Fixture/Shop/Mailer.php:12-15 public function send(string $recipient, string $body): void"
+  - clusterId: dc5b6e1cb07a
+    kind: nullable-propagation
+    ruleIdentifier: method.nonObject
+    scope: "InvoiceService::notify (lines 13-18)"
+    representativeIssues[1]:
+      - location: "tests/Fixture/Shop/InvoiceService.php:17"
+        message: "Cannot call method email() on Voku\\PhpstanAgentFormat\\Tests\\Fixture\\Shop\\Customer|null."
+        snippet:
+          startLine: 15
+          lines[5]: "        $customer = $this->customers->find($customerId);","","        $this->mailer->send($customer->email(), 'Your invoice is ready.');","    }","}"

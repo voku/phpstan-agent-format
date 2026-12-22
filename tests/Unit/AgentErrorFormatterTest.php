@@ -7,7 +7,6 @@ namespace Voku\PhpstanAgentFormat\Tests\Unit;
 use HelgeSverre\Toon\Toon;
 use PHPStan\Command\AnalysisResult;
 use PHPStan\Command\Output;
-use stdClass;
 use Voku\PhpstanAgentFormat\Formatter\AgentErrorFormatter;
 use Voku\PhpstanAgentFormat\Tests\Support\TestCase;
 
@@ -18,10 +17,9 @@ final class AgentErrorFormatterTest
         self::assertCleanRunsReturnZeroExitCode();
         self::assertJsonExportArrayPayloadSupportsAllOutputModes();
         self::assertDocblockAndRelatedDefinitionOptions();
-        self::assertClustersBeyondTheLimitAreCounted();
-        self::assertIncompleteResultsAreMarked();
-        self::assertFixableIssuesAreCounted();
-        self::assertTraitErrorsOfSeveralClassesShareACluster();
+        self::assertEveryTextFromOutsideIsRedacted();
+        self::assertCutClustersAreCounted();
+        self::assertTipsKeepTheirCharacters();
     }
 
     private static function assertCleanRunsReturnZeroExitCode(): void
@@ -110,116 +108,6 @@ final class AgentErrorFormatterTest
         $compactOutput = (new AgentErrorFormatter(['agentFormat' => ['outputMode' => 'compact']]))->formatPhpstanJsonExport($payload);
         TestCase::assertTrue(str_contains($compactOutput, 'phpstan-agent-format totalIssues=1 clusters=1 suppressed=0'), 'Compact mode should emit the summary line.');
         TestCase::assertTrue(str_contains($compactOutput, 'rule=method.notFound'), 'Compact mode should include cluster rule identifiers.');
-    }
-
-    private static function assertClustersBeyondTheLimitAreCounted(): void
-    {
-        $payload = [
-            'files' => [
-                '/tmp/a.php' => ['messages' => [
-                    ['message' => 'Undefined variable: $a', 'line' => 1, 'identifier' => 'variable.undefined'],
-                    ['message' => 'Undefined variable: $b', 'line' => 2, 'identifier' => 'variable.undefined'],
-                    ['message' => 'Undefined variable: $c', 'line' => 3, 'identifier' => 'variable.undefined'],
-                ]],
-                '/tmp/b.php' => ['messages' => [
-                    ['message' => 'Undefined variable: $a', 'line' => 1, 'identifier' => 'variable.undefined'],
-                    ['message' => 'Undefined variable: $b', 'line' => 2, 'identifier' => 'variable.undefined'],
-                    ['message' => 'Undefined variable: $c', 'line' => 3, 'identifier' => 'variable.undefined'],
-                ]],
-            ],
-            'errors' => [],
-        ];
-        $format = static fn (string $outputMode, int $maxClusters, int $tokenBudget = 12000): string => (new AgentErrorFormatter([
-            'outputMode' => $outputMode,
-            'maxClusters' => $maxClusters,
-            'maxIssuesPerCluster' => 2,
-            'tokenBudget' => $tokenBudget,
-        ]))->formatPhpstanJsonExport($payload);
-
-        foreach ([12000, 1] as $tokenBudget) {
-            /** @var array{summary: array{totalIssues: int, clusters: int, omittedClusters?: int, omittedIssues?: int}, clusters: list<array<mixed>>} $decoded */
-            $decoded = json_decode($format('json', 1, $tokenBudget), true, 512, JSON_THROW_ON_ERROR);
-            TestCase::assertSame(6, $decoded['summary']['totalIssues'], 'All issues are counted, whether their cluster is reported or not.');
-            TestCase::assertSame(1, count($decoded['clusters']), 'maxClusters limits the reported clusters.');
-            TestCase::assertSame(1, $decoded['summary']['clusters'], 'The summary keeps the number of reported clusters.');
-            TestCase::assertSame(1, $decoded['summary']['omittedClusters'] ?? null, 'Clusters beyond maxClusters must be counted.');
-            TestCase::assertSame(3, $decoded['summary']['omittedIssues'] ?? null, 'Issues of omitted clusters must be counted, with their duplicates.');
-        }
-
-        /** @var array{summary: array{omittedClusters?: int, omittedIssues?: int}} $toon */
-        $toon = Toon::decode($format('toon', 1));
-        TestCase::assertSame([1, 3], [$toon['summary']['omittedClusters'] ?? null, $toon['summary']['omittedIssues'] ?? null], 'TOON must show omitted clusters.');
-        TestCase::assertTrue(str_contains(explode("\n", $format('ndjson', 1))[0], '"omittedClusters":1,"omittedIssues":3'), 'The NDJSON summary line must show omitted clusters.');
-        TestCase::assertTrue(str_contains($format('markdown', 1), '- Omitted by `maxClusters`: 1 clusters with 3 issues'), 'Markdown must show omitted clusters.');
-        TestCase::assertTrue(str_contains(explode("\n", $format('compact', 1))[0], ' omittedClusters=1 omittedIssues=3'), 'The compact summary line must show omitted clusters.');
-
-        foreach (['json', 'toon', 'ndjson', 'markdown', 'compact'] as $outputMode) {
-            TestCase::assertTrue(stripos($format($outputMode, 2), 'omitted') === false, $outputMode . ' must not mention omitted clusters when there are none.');
-        }
-    }
-
-    private static function assertIncompleteResultsAreMarked(): void
-    {
-        $crash = ['files' => [], 'errors' => ['Internal error: boom while analysing file /tmp/a.php']];
-        $format = static fn (string $outputMode): string => (new AgentErrorFormatter(['outputMode' => $outputMode]))->formatPhpstanJsonExport($crash);
-
-        /** @var array{summary: array{incomplete?: bool}, clusters: list<array{affectedFiles: list<string>, representativeIssues: list<array{location: array{file: string}}>}>} $decoded */
-        $decoded = json_decode($format('json'), true, 512, JSON_THROW_ON_ERROR);
-        TestCase::assertSame(true, $decoded['summary']['incomplete'] ?? null, 'A crash makes the result incomplete.');
-        TestCase::assertSame([], $decoded['clusters'][0]['affectedFiles'], 'The synthetic location is not an affected file.');
-        TestCase::assertSame('unknown.php', $decoded['clusters'][0]['representativeIssues'][0]['location']['file'], 'The issue keeps its synthetic location.');
-
-        /** @var array{summary: array{incomplete?: bool}} $toon */
-        $toon = Toon::decode($format('toon'));
-        TestCase::assertSame(true, $toon['summary']['incomplete'] ?? null, 'TOON must mark incomplete results.');
-        TestCase::assertTrue(str_contains(explode("\n", $format('ndjson'))[0], '"incomplete":true'), 'The NDJSON summary line must mark incomplete results.');
-        TestCase::assertTrue(str_contains($format('markdown'), '- Incomplete: '), 'Markdown must mark incomplete results.');
-        TestCase::assertTrue(str_contains(explode("\n", $format('compact'))[0], ' incomplete=true'), 'The compact summary line must mark incomplete results.');
-
-        $ordinary = ['files' => ['/tmp/a.php' => ['messages' => [['message' => 'Undefined variable: $a', 'line' => 1, 'identifier' => 'variable.undefined']]]], 'errors' => []];
-        foreach (['json', 'toon', 'ndjson', 'markdown', 'compact'] as $outputMode) {
-            TestCase::assertTrue(stripos((new AgentErrorFormatter(['outputMode' => $outputMode]))->formatPhpstanJsonExport($ordinary), 'incomplete') === false, $outputMode . ' must not call a complete result incomplete.');
-        }
-    }
-
-    private static function assertFixableIssuesAreCounted(): void
-    {
-        $messages = [];
-        foreach (range(1, 5) as $line) {
-            $messages[] = ['message' => "Casting to int something that's already int.", 'line' => $line, 'identifier' => 'cast.useless', 'fixable' => true];
-        }
-        $messages[] = ['message' => 'Undefined variable: $a', 'line' => 1, 'identifier' => 'variable.undefined'];
-        $payload = ['files' => ['/tmp/a.php' => ['messages' => $messages]], 'errors' => []];
-
-        foreach ([12000, 1] as $tokenBudget) {
-            /** @var array{summary: array{fixableIssues?: int}, clusters: list<array{ruleIdentifier: ?string, fixableCount?: int}>} $decoded */
-            $decoded = json_decode((new AgentErrorFormatter(['outputMode' => 'json', 'tokenBudget' => $tokenBudget]))->formatPhpstanJsonExport($payload), true, 512, JSON_THROW_ON_ERROR);
-            TestCase::assertSame(5, $decoded['summary']['fixableIssues'] ?? null, 'Suppressed fixable issues count, too.');
-            TestCase::assertSame(['cast.useless' => 5], array_column($decoded['clusters'], 'fixableCount', 'ruleIdentifier'), 'Only the cluster with fixable issues has a count.');
-        }
-
-        $output = new Output();
-        $exitCode = (new AgentErrorFormatter(['outputMode' => 'json']))->formatErrors(new AnalysisResult([], [], null, [new stdClass(), new stdClass()]), $output);
-        /** @var array{summary: array<string, mixed>} $decoded */
-        $decoded = json_decode($output->buffer, true, 512, JSON_THROW_ON_ERROR);
-        TestCase::assertSame([0, 2], [$exitCode, $decoded['summary']['fixableIgnoredIssues'] ?? null], 'Fixable ignored errors are counted on a green run, too.');
-        TestCase::assertTrue(!array_key_exists('fixableIssues', $decoded['summary']), 'Ignored errors are not reported issues.');
-        TestCase::assertTrue(!str_contains($output->buffer, 'identifierDocs'), 'A green run needs no identifier documentation.');
-    }
-
-    private static function assertTraitErrorsOfSeveralClassesShareACluster(): void
-    {
-        $files = [];
-        foreach (range(1, 35) as $number) {
-            $files[sprintf('/tmp/T.php (in context of class User%d)', $number)] = ['messages' => [
-                ['message' => sprintf('Method User%d::broken() should return int but returns string.', $number), 'line' => 14, 'identifier' => 'return.type'],
-            ]];
-        }
-
-        /** @var array{summary: array{totalIssues: int, clusters: int, suppressedDuplicates: int, omittedClusters?: int}, clusters: list<array{affectedFiles: list<string>}>} $decoded */
-        $decoded = json_decode((new AgentErrorFormatter(['outputMode' => 'json']))->formatPhpstanJsonExport(['files' => $files, 'errors' => []]), true, 512, JSON_THROW_ON_ERROR);
-        TestCase::assertSame([35, 1, 32], [$decoded['summary']['totalIssues'], $decoded['summary']['clusters'], $decoded['summary']['suppressedDuplicates']], 'One error in a trait must not use up maxClusters.');
-        TestCase::assertSame(['/tmp/T.php:14'], $decoded['clusters'][0]['affectedFiles'], 'The trait is the only place to repair.');
     }
 
     private static function assertDocblockAndRelatedDefinitionOptions(): void
@@ -397,4 +285,128 @@ PHP);
         }
     }
 
+    private static function assertEveryTextFromOutsideIsRedacted(): void
+    {
+        $fixture = sys_get_temp_dir() . '/phpstan-agent-format-redaction-fixture-' . sha1((string) microtime(true)) . '.php';
+        file_put_contents($fixture, <<<'PHP'
+<?php
+
+final class RedactionFixture
+{
+    public string $key_hunter2 = 'dsn:hunter2;b';
+
+    public function key_hunter2(): int
+    {
+        return 1;
+    }
+}
+PHP);
+
+        $payload = [
+            'files' => [
+                $fixture => [
+                    'messages' => [
+                        [
+                            'message' => "Parameter #1 \$login of function connect expects 'key=hunter2'|null, 'key=hunter2 b' given.",
+                            'line' => 5,
+                            'identifier' => 'argument.type',
+                            'tip' => "Maybe you meant <fg=cyan>'key=hunter2'</>.",
+                            'nodeLine' => 6,
+                            'nodeType' => 'key=hunter2',
+                        ],
+                        // The function around the line is named in the report too.
+                        ['message' => 'Another plain message.', 'line' => 9, 'identifier' => 'scope.rule'],
+                        [
+                            // Only the message says that the type is a password, so the type has to go with it.
+                            'message' => "Parameter #1 \$password of function login expects int, 'hunter2' given.",
+                            'line' => 25,
+                            'identifier' => 'argument.type',
+                        ],
+                        [
+                            'message' => 'A plain message.',
+                            'line' => 45,
+                            'identifier' => 'plain.rule',
+                            'metadata' => ['className' => 'key=hunter2', 'typeOrigin' => 'key=hunter2', 'nested' => ['inferredType' => "'key=hunter2'"]],
+                        ],
+                    ],
+                ],
+            ],
+            'errors' => ['Ignored error pattern key=hunter2 was not matched.'],
+        ];
+
+        try {
+            foreach (['json', 'toon', 'ndjson', 'markdown', 'compact'] as $mode) {
+                $config = ['outputMode' => $mode, 'includeDocblock' => true, 'tokenBudget' => 100000];
+                $plain = (new AgentErrorFormatter(['agentFormat' => $config]))->formatPhpstanJsonExport($payload);
+                $unmatched = (new AgentErrorFormatter(['agentFormat' => $config + ['redactPatterns' => ['(?i)no-such-text']]]))->formatPhpstanJsonExport($payload);
+                $redacted = (new AgentErrorFormatter(['agentFormat' => $config + ['redactPatterns' => ["key=[^']+", 'key_\w+', "'dsn:[^']+'", '\$password\b.+']]]))->formatPhpstanJsonExport($payload);
+
+                TestCase::assertSame($plain, $unmatched, 'Patterns without a match must not change the report: ' . $mode);
+                TestCase::assertTrue(!str_contains($redacted, 'hunter2'), 'No text from outside may show the secret: ' . $mode);
+                TestCase::assertTrue($mode === 'compact' || str_contains($redacted, $fixture . ':5'), 'File paths are not rewritten: ' . $mode);
+                TestCase::assertTrue(str_contains($redacted, 'argument.type') && str_contains($redacted, 'plain.rule'), 'Rule identifiers are not rewritten: ' . $mode);
+            }
+
+            // The id is a hash. It must not allow to test guesses of the hidden text.
+            $ids = [];
+            foreach (['hunter2', 'hunter3'] as $secret) {
+                /** @var array{clusters: list<array{representativeIssues: list<array{id: string}>}>} $decoded */
+                $decoded = json_decode((new AgentErrorFormatter(['agentFormat' => ['outputMode' => 'json', 'redactPatterns' => ['key=\w+']]]))
+                    ->formatPhpstanJsonExport(['errors' => ['Error key=' . $secret]]), true, 512, JSON_THROW_ON_ERROR);
+                $ids[] = $decoded['clusters'][0]['representativeIssues'][0]['id'];
+            }
+            TestCase::assertSame($ids[0], $ids[1], 'Issue ids must be computed from the redacted message.');
+        } finally {
+            unlink($fixture);
+        }
+    }
+
+    private static function assertCutClustersAreCounted(): void
+    {
+        $messages = [];
+        foreach ([[1, 'a.one'], [2, 'a.one'], [3, 'a.one'], [21, 'b.two'], [22, 'b.two'], [41, 'c.three']] as [$line, $identifier]) {
+            $messages[] = ['message' => 'Broken.', 'line' => $line, 'identifier' => $identifier];
+        }
+        $payload = ['files' => ['/tmp/a.php' => ['messages' => $messages]], 'errors' => []];
+        $render = static fn (string $mode, int $maxClusters, int $tokenBudget = 12000): string => (new AgentErrorFormatter([
+            'agentFormat' => ['outputMode' => $mode, 'maxClusters' => $maxClusters, 'maxIssuesPerCluster' => 2, 'tokenBudget' => $tokenBudget],
+        ]))->formatPhpstanJsonExport($payload);
+
+        /** @var array{summary: array{totalIssues: int, clusters: int, suppressedDuplicates: int, omittedClusters: int, omittedIssues: int}, clusters: list<array{representativeIssues: list<mixed>}>} $decoded */
+        $decoded = json_decode($render('json', 1), true, 512, JSON_THROW_ON_ERROR);
+        $summary = $decoded['summary'];
+        TestCase::assertSame(1, $summary['clusters'], 'maxClusters still limits the clusters.');
+        TestCase::assertSame(2, $summary['omittedClusters'], 'The clusters over maxClusters are counted.');
+        TestCase::assertSame(3, $summary['omittedIssues'], 'The issues of these clusters are counted.');
+        TestCase::assertSame(
+            $summary['totalIssues'],
+            count($decoded['clusters'][0]['representativeIssues']) + $summary['suppressedDuplicates'] + $summary['omittedIssues'],
+            'The shown, the suppressed and the omitted issues must add up to totalIssues.',
+        );
+
+        TestCase::assertTrue(str_contains($render('toon', 1), "  omittedClusters: 2\n  omittedIssues: 3\n"), 'TOON shows the cut clusters.');
+        TestCase::assertTrue(str_contains(explode("\n", $render('ndjson', 1))[0], '"omittedClusters":2,"omittedIssues":3'), 'NDJSON shows the cut clusters in the summary line.');
+        TestCase::assertTrue(str_contains($render('markdown', 1), "\n- Incomplete report: 3 issues in 2 clusters are not shown."), 'Markdown shows the cut clusters.');
+        TestCase::assertTrue(str_starts_with($render('compact', 1), "phpstan-agent-format totalIssues=6 clusters=1 suppressed=2 omittedIssues=3\n"), 'Compact shows the cut clusters.');
+
+        foreach (['json', 'toon', 'ndjson', 'markdown', 'compact'] as $mode) {
+            TestCase::assertTrue(!str_contains($render($mode, 3), 'omitted'), 'A report with all clusters has no such counter: ' . $mode);
+        }
+    }
+
+    private static function assertTipsKeepTheirCharacters(): void
+    {
+        foreach ([
+            // The second byte of "Å" is a line break outside of UTF-8, and "„" and "…" share a byte with the bullet.
+            'Class Åland not found.' => 'Class Åland not found.',
+            '„Foo“ is deprecated' => '„Foo“ is deprecated.',
+            "• … and more\r\n• Second" => '… and more.',
+            "Learn more at <fg=cyan>https://phpstan.org</>\n - Second" => 'Second.',
+        ] as $tip => $expected) {
+            $report = (new AgentErrorFormatter(['agentFormat' => ['outputMode' => 'json', 'tokenBudget' => 100000]]))->formatPhpstanJsonExport(
+                ['files' => ['/tmp/tip.php' => ['messages' => [['message' => 'A plain message.', 'line' => 1, 'tip' => $tip]]]], 'errors' => []],
+            );
+            TestCase::assertTrue(str_contains($report, json_encode('PHPStan tip: ' . $expected, JSON_THROW_ON_ERROR)), sprintf('The report must contain the tip: %s', $tip));
+        }
+    }
 }

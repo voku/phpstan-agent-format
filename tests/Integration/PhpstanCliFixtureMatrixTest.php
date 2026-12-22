@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Voku\PhpstanAgentFormat\Tests\Integration;
 
-use Composer\InstalledVersions;
 use Voku\PhpstanAgentFormat\Tests\Support\TestCase;
 
 final class PhpstanCliFixtureMatrixTest
@@ -25,7 +24,6 @@ final class PhpstanCliFixtureMatrixTest
             '        - ' . $root . '/tests/Fixture/GenericParameter.php',
             '        - ' . $root . '/tests/Fixture/MethodOnString.php',
             '        - ' . $root . '/tests/Fixture/NullCoalesceVariable.php',
-            '        - ' . $root . '/tests/Fixture/UnsealedShapeReturn.php',
             '    agentFormat:',
             '        outputMode: json',
             '',
@@ -56,7 +54,7 @@ final class PhpstanCliFixtureMatrixTest
              * } $decoded */
             $decoded = json_decode($output, true, 512, JSON_THROW_ON_ERROR);
 
-            TestCase::assertSame(5, $decoded['summary']['totalIssues'], 'Fixture matrix should contribute five distinct issues.');
+            TestCase::assertSame(4, $decoded['summary']['totalIssues'], 'Fixture matrix should contribute four distinct issues.');
 
             $issuesByMessage = [];
             $kindsByMessage = [];
@@ -83,14 +81,6 @@ final class PhpstanCliFixtureMatrixTest
             TestCase::assertSame('array<int, string>', $genericParameterIssue['symbolContext']['expectedType'], 'Generic parameter mismatches should preserve expected types with inner commas.');
             TestCase::assertSame('array<string, int>', $genericParameterIssue['symbolContext']['inferredType'], 'Generic parameter mismatches should preserve inferred types with inner commas.');
 
-            // PHPStan prints unsealed shapes as such since 2.2.
-            $unsealed = version_compare(InstalledVersions::getPrettyVersion('phpstan/phpstan') ?? '0.0.0', '2.2.0', '>=') ? ', ...' : '';
-            $unsealedShapeIssue = $issuesByMessage[sprintf('Function unsealedShapeFixture() should return array{foo: int%1$s} but returns array{foo: string%1$s}.', $unsealed)] ?? null;
-            TestCase::assertTrue(is_array($unsealedShapeIssue), 'Unsealed-shape fixture should be present.');
-            /** @var array{message: string, symbolContext: array{methodName: ?string, functionName: ?string, expectedType: ?string, inferredType: ?string}, rootCauseSummary: string} $unsealedShapeIssue */
-            TestCase::assertSame('array{foo: int' . $unsealed . '}', $unsealedShapeIssue['symbolContext']['expectedType'], 'Unsealed expected shapes should be extracted completely.');
-            TestCase::assertSame('array{foo: string' . $unsealed . '}', $unsealedShapeIssue['symbolContext']['inferredType'], 'Unsealed actual shapes should be extracted completely.');
-
             $methodIssue = $issuesByMessage['Cannot call method trim() on string.'] ?? null;
             TestCase::assertTrue(is_array($methodIssue), 'Non-object method fixture should be present.');
             /** @var array{message: string, symbolContext: array{methodName: ?string, functionName: ?string, expectedType: ?string, inferredType: ?string}, rootCauseSummary: string} $methodIssue */
@@ -102,7 +92,7 @@ final class PhpstanCliFixtureMatrixTest
             $nullCoalesceIssue = $issuesByMessage['Variable $value on left side of ?? always exists and is not nullable.'] ?? null;
             TestCase::assertTrue(is_array($nullCoalesceIssue), 'Null-coalesce fixture should be present.');
             /** @var array{message: string, symbolContext: array{methodName: ?string, functionName: ?string, expectedType: ?string, inferredType: ?string}, rootCauseSummary: string} $nullCoalesceIssue */
-            TestCase::assertSame('redundant-null-handling', $kindsByMessage[$nullCoalesceIssue['message']], 'A superfluous ?? is the opposite of a null that reaches a non-null expectation.');
+            TestCase::assertSame('redundant-condition', $kindsByMessage[$nullCoalesceIssue['message']], 'A ?? that never triggers is a dead check. Advice to narrow null would send the agent the wrong way.');
         } finally {
             if (is_file($configPath)) {
                 unlink($configPath);

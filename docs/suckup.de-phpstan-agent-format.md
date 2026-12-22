@@ -86,27 +86,28 @@ It includes compact context traces. 🗺️
 
 It gives the agent something closer to a repair plan instead of a wall of terminal sadness. 🎯
 
-❌ **bad** (three separate errors, no context):
+❌ **bad** (three separate errors, same root cause, no context):
 
 ```
-src/UserMailer.php:21 — Parameter #1 $email of method UserMailer::send() expects string, string|null given.
-src/UserMailer.php:22 — Parameter #1 $email of method UserMailer::send() expects string, string|null given.
-src/UserRepository.php:19 — Parameter #1 $id of method UserRepository::findEmail() expects int, int|null given.
+src/UserMailer.php:42  — Parameter #1 $email expects string, string|null given.
+src/UserMailer.php:84  — Parameter #1 $email expects string, string|null given.
+src/UserRepository.php:129 — Parameter #1 $id expects int, int|null given.
 ```
 
 Agent reaction: *Make everything nullable?*
 
 No. Bad agent. Sit. 🐕
 
-✅ **better** (both errors of the mailer in one cluster, clear repair path; the repository gets its own cluster):
+✅ **better** (one cluster, two files, clear repair path):
 
 ```
 kind: nullable-propagation
 rootCauseSummary: Nullable value reaches a non-null expectation.
-repairStrategySummary: Guard against null or fix its source; accept null in the target only if null is valid in the domain.
+repairStrategySummary: Constrain nullability earlier or widen the target type if the domain allows it.
 affectedFiles:
-  - src/UserMailer.php:21
-  - src/UserMailer.php:22
+  - src/UserMailer.php:42
+  - src/UserMailer.php:84
+  - src/UserRepository.php:129
 ```
 
 Now we can work. 🛠️
@@ -198,8 +199,6 @@ Keep changes minimal and preserve behavior.
 Rerun PHPStan after each fix.
 ```
 
-PHPStan 2.3.5+ can fix some issues itself, and the report counts them as `fixableIssues`. If your agent is allowed to edit files, let it run `vendor/bin/phpstan analyse --fix` first, review the diff, and create the report again. Exit code 0 of `--fix` does not mean that no issues are left.
-
 ## ⚙️ Good defaults, but still configurable
 
 The bundled extension already defines defaults and a schema for `agentFormat`, so you can start with a minimal config and tune later.
@@ -207,14 +206,14 @@ The bundled extension already defines defaults and a schema for `agentFormat`, s
 Useful options include:
 
 - `outputMode` — chooses the serializer, with TOON as the default and JSON/Markdown/NDJSON/compact text available for other workflows.
-- `maxClusters` — limits how many issue groups are kept in the final report.
+- `maxClusters` — limits how many issue groups are kept in the final report; the summary counts the others.
 - `maxIssuesPerCluster` — controls how many representative issues are shown for each cluster.
 - `snippetLinesBefore` — adds a configurable amount of source context before the reported line.
 - `snippetLinesAfter` — adds a configurable amount of source context after the reported line.
 - `includeDocblock` — includes nearby docblocks when that extra type/context information is useful.
 - `includeRelatedDefinition` — attaches the related class, method, or function definition when available.
-- `tokenBudget` — caps the report size so large outputs are reduced deterministically instead of growing without bound.
-- `redactPatterns` — removes secrets or sensitive values from snippets with regular-expression based redaction.
+- `tokenBudget` — limits the report size, so large outputs are reduced deterministically; what is left out is counted and listed by file.
+- `redactPatterns` — removes secrets or sensitive values from messages, types, snippets and other texts with regular-expression based redaction.
 
 ## 🔄 Also useful for existing JSON exports
 

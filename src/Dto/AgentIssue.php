@@ -4,29 +4,10 @@ declare(strict_types=1);
 
 namespace Voku\PhpstanAgentFormat\Dto;
 
-/**
- * @phpstan-type AgentIssueArray array{
- *     id: string,
- *     message: string,
- *     ruleIdentifier: ?string,
- *     location: array{file: string, line: int},
- *     symbolContext: array{className: ?string, methodName: ?string, propertyName: ?string, functionName: ?string, parameterName: ?string, expectedType: ?string, inferredType: ?string, typeOrigin: ?string},
- *     snippet: array{startLine: int, highlightLine: int, lines: list<string>},
- *     contextTrace: array{hops: list<array{kind:string,location: array{file: string, line: int}, summary: string, symbol: ?string, ruleIdentifier: ?string}>},
- *     rootCauseSummary: string,
- *     repairStrategySummary: string,
- *     secondaryLocations: list<array{file: string, line: int}>,
- *     fixable?: bool,
- *     ignorable?: false,
- *     docblock?: ?string,
- *     relatedDefinition?: array{file:string,line:int,endLine:int|null,symbol:string,kind:string,snippet:list<string>,attributes:list<string>}|null
- * }
- */
 final readonly class AgentIssue
 {
     /**
      * @param list<FileLocation> $secondaryLocations
-     * @param ?string $traitUser class for which PHPStan reports an error inside a trait, once per class that uses it; not part of the report
      */
     public function __construct(
         public string $id,
@@ -43,13 +24,37 @@ final readonly class AgentIssue
         public bool $exposeRelatedDefinition = false,
         public ?RelatedDefinition $relatedDefinition = null,
         public bool $fixable = false,
-        public bool $ignorable = true,
-        public ?string $traitUser = null,
+        public ?string $tip = null,
+        public ?EnclosingScope $scope = null,
     ) {
     }
 
     /**
-     * @return AgentIssueArray
+     * False for errors without a file, such as invalid configuration. Their location is only a placeholder.
+     */
+    public function hasFile(): bool
+    {
+        return !$this->location->isPlaceholder;
+    }
+
+    /**
+     * @return array{
+     *     id: string,
+     *     message: string,
+     *     ruleIdentifier: ?string,
+     *     location: array{file: string, line: int},
+     *     symbolContext: array{className: ?string, methodName: ?string, propertyName: ?string, functionName: ?string, parameterName: ?string, expectedType: ?string, inferredType: ?string, typeOrigin: ?string},
+     *     snippet: array{startLine: int, highlightLine: int, lines: list<string>},
+     *     contextTrace: array{hops: list<array{kind:string,location: array{file: string, line: int}, summary: string, symbol: ?string, ruleIdentifier: ?string}>},
+     *     rootCauseSummary: string,
+     *     repairStrategySummary: string,
+     *     secondaryLocations: list<array{file: string, line: int}>,
+     *     tip?: string,
+     *     scope?: array{symbol:string,startLine:int,endLine:int},
+     *     fixable?: bool,
+     *     docblock?: ?string,
+     *     relatedDefinition?: array{file:string,line:int,endLine:int|null,symbol:string,kind:string,snippet:list<string>,attributes:list<string>,relation:string}|null
+     * }
      */
     public function toArray(): array
     {
@@ -71,12 +76,16 @@ final readonly class AgentIssue
             'secondaryLocations' => $secondaryLocations,
         ];
 
-        if ($this->fixable) {
-            $result['fixable'] = true;
+        if ($this->tip !== null) {
+            $result['tip'] = $this->tip;
         }
 
-        if (!$this->ignorable) {
-            $result['ignorable'] = false;
+        if ($this->scope !== null) {
+            $result['scope'] = $this->scope->toArray();
+        }
+
+        if ($this->fixable) {
+            $result['fixable'] = true;
         }
 
         if ($this->exposeDocblock) {
@@ -90,53 +99,54 @@ final readonly class AgentIssue
     }
 
     /**
+     * @return array{message: string, ruleIdentifier: ?string, location: array{file: string, line: int}, tip?: string, fixable?: bool}
+     */
+    public function toBriefArray(): array
+    {
+        $result = [
+            'message' => $this->message,
+            'ruleIdentifier' => $this->ruleIdentifier,
+            'location' => $this->location->toArray(),
+        ];
+
+        if ($this->tip !== null) {
+            $result['tip'] = $this->tip;
+        }
+
+        if ($this->fixable) {
+            $result['fixable'] = true;
+        }
+
+        return $result;
+    }
+
+    /**
      * @param list<FileLocation> $secondaryLocations
      */
     public function withSecondaryLocations(array $secondaryLocations): self
     {
-        return new self(
-            id: $this->id,
-            message: $this->message,
-            ruleIdentifier: $this->ruleIdentifier,
-            location: $this->location,
-            symbolContext: $this->symbolContext,
-            snippet: $this->snippet,
-            contextTrace: $this->contextTrace,
-            fixHint: $this->fixHint,
-            secondaryLocations: $secondaryLocations,
-            exposeDocblock: $this->exposeDocblock,
-            docblock: $this->docblock,
-            exposeRelatedDefinition: $this->exposeRelatedDefinition,
-            relatedDefinition: $this->relatedDefinition,
-            fixable: $this->fixable,
-            ignorable: $this->ignorable,
-            traitUser: $this->traitUser,
-        );
+        return $this->copy($this->snippet, $secondaryLocations, $this->docblock, $this->relatedDefinition);
+    }
+
+    public function withExtractedContext(?string $docblock, ?RelatedDefinition $relatedDefinition): self
+    {
+        return $this->copy($this->snippet, $this->secondaryLocations, $docblock, $relatedDefinition);
     }
 
     public function withoutExtractedContext(): self
     {
-        return new self(
-            id: $this->id,
-            message: $this->message,
-            ruleIdentifier: $this->ruleIdentifier,
-            location: $this->location,
-            symbolContext: $this->symbolContext,
-            snippet: $this->snippet,
-            contextTrace: $this->contextTrace,
-            fixHint: $this->fixHint,
-            secondaryLocations: $this->secondaryLocations,
-            exposeDocblock: $this->exposeDocblock,
-            docblock: null,
-            exposeRelatedDefinition: $this->exposeRelatedDefinition,
-            relatedDefinition: null,
-            fixable: $this->fixable,
-            ignorable: $this->ignorable,
-            traitUser: $this->traitUser,
-        );
+        return $this->withExtractedContext(null, null);
     }
 
     public function withSnippet(CodeSnippet $snippet): self
+    {
+        return $this->copy($snippet, $this->secondaryLocations, $this->docblock, $this->relatedDefinition);
+    }
+
+    /**
+     * @param list<FileLocation> $secondaryLocations
+     */
+    private function copy(CodeSnippet $snippet, array $secondaryLocations, ?string $docblock, ?RelatedDefinition $relatedDefinition): self
     {
         return new self(
             id: $this->id,
@@ -147,14 +157,14 @@ final readonly class AgentIssue
             snippet: $snippet,
             contextTrace: $this->contextTrace,
             fixHint: $this->fixHint,
-            secondaryLocations: $this->secondaryLocations,
+            secondaryLocations: $secondaryLocations,
             exposeDocblock: $this->exposeDocblock,
-            docblock: $this->docblock,
+            docblock: $docblock,
             exposeRelatedDefinition: $this->exposeRelatedDefinition,
-            relatedDefinition: $this->relatedDefinition,
+            relatedDefinition: $relatedDefinition,
             fixable: $this->fixable,
-            ignorable: $this->ignorable,
-            traitUser: $this->traitUser,
+            tip: $this->tip,
+            scope: $this->scope,
         );
     }
 }

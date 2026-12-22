@@ -168,8 +168,7 @@ final class PhpstanCliItpContextTest
 
     private static function assertFileIndependentErrorsCarryNoNotices(string $root, string $dir): void
     {
-        // An unmatched ignoreErrors pattern without a path is reported by PHPStan in full analysis only: as an error without
-        // a file before 2.3.5, at its line in the config file since then. Neither belongs to an analysed PHP file.
+        // An unmatched ignoreErrors pattern is reported by PHPStan as an error without a file (full analysis only).
         [$output, $exit] = self::analyse($root, $dir, self::GREEN, true, true, 'global', "    ignoreErrors:\n        - '#^this pattern never matches$#'");
 
         TestCase::assertSame(1, $exit, 'The file-independent PHPStan error fails the run.');

@@ -6,37 +6,6 @@ namespace Voku\PhpstanAgentFormat\Tests\Support;
 
 use Voku\PhpstanAgentFormat\Formatter\AgentErrorFormatter;
 
-/**
- * @phpstan-type PhpstanReport array{
- *   totals: array{errors: int, file_errors: int},
- *   files: array<string, array{messages: list<array{message: string, line?: int, identifier?: string}>}>,
- *   errors: list<string>
- * }
- * @phpstan-type AgentReportIssue array{
- *   id: string,
- *   message: string,
- *   ruleIdentifier: ?string,
- *   location: array{file: string, line: int},
- *   snippet: array{startLine: int, highlightLine: int, lines: list<string>},
- *   secondaryLocations: list<array{file: string, line: int}>
- * }
- * @phpstan-type AgentReportCluster array{
- *   clusterId: string,
- *   kind: string,
- *   ruleIdentifier: ?string,
- *   affectedFiles: list<string>,
- *   representativeIssues: list<AgentReportIssue>,
- *   suppressedDuplicateCount: int
- * }
- * @phpstan-type AgentReport array{
- *   summary: array{
- *     totalIssues: int,
- *     suppressedDuplicates: int,
- *     tokenStats: array{estimatedTokens: int, tokenBudget: int, wasReduced: bool}
- *   },
- *   clusters: list<AgentReportCluster>
- * }
- */
 final class PhpstanReportParity
 {
     public static function assertFixtureParity(string $root, string $configPath): void
@@ -121,22 +90,74 @@ final class PhpstanReportParity
     }
 
     /**
-     * @return PhpstanReport
+     * @return array{
+     *   totals: array{errors: int, file_errors: int},
+     *   files: array<string, array{messages: list<array{message: string, line?: int, identifier?: string}>}>,
+     *   errors: list<string>
+     * }
      */
     private static function decodePhpstanReport(string $payload): array
     {
-        /** @var PhpstanReport $decoded */
+        /** @var array{
+         *   totals: array{errors: int, file_errors: int},
+         *   files: array<string, array{messages: list<array{message: string, line?: int, identifier?: string}>}>,
+         *   errors: list<string>
+         * } $decoded
+         */
         $decoded = json_decode($payload, true, 512, JSON_THROW_ON_ERROR);
 
         return $decoded;
     }
 
     /**
-     * @return AgentReport
+     * @return array{
+     *   summary: array{
+     *     totalIssues: int,
+     *     suppressedDuplicates: int,
+     *     tokenStats: array{estimatedTokens: int, tokenBudget: int, wasReduced: bool}
+     *   },
+     *   clusters: list<array{
+     *     clusterId: string,
+     *     kind: string,
+     *     ruleIdentifier: ?string,
+     *     affectedFiles: list<string>,
+     *     representativeIssues: list<array{
+     *       id: string,
+     *       message: string,
+     *       ruleIdentifier: ?string,
+     *       location: array{file: string, line: int},
+     *       snippet: array{startLine: int, highlightLine: int, lines: list<string>},
+     *       secondaryLocations: list<array{file: string, line: int}>
+     *     }>,
+     *     suppressedDuplicateCount: int
+     *   }>
+     * }
      */
     private static function decodeAgentReport(string $payload): array
     {
-        /** @var AgentReport $decoded */
+        /** @var array{
+         *   summary: array{
+         *     totalIssues: int,
+         *     suppressedDuplicates: int,
+         *     tokenStats: array{estimatedTokens: int, tokenBudget: int, wasReduced: bool}
+         *   },
+         *   clusters: list<array{
+         *     clusterId: string,
+         *     kind: string,
+         *     ruleIdentifier: ?string,
+         *     affectedFiles: list<string>,
+         *     representativeIssues: list<array{
+         *       id: string,
+         *       message: string,
+         *       ruleIdentifier: ?string,
+         *       location: array{file: string, line: int},
+         *       snippet: array{startLine: int, highlightLine: int, lines: list<string>},
+         *       secondaryLocations: list<array{file: string, line: int}>
+         *     }>,
+         *     suppressedDuplicateCount: int
+         *   }>
+         * } $decoded
+         */
         $decoded = json_decode($payload, true, 512, JSON_THROW_ON_ERROR);
 
         return $decoded;
@@ -153,7 +174,10 @@ final class PhpstanReportParity
     }
 
     /**
-     * @param PhpstanReport $decoded
+     * @param array{
+     *   files: array<string, array{messages: list<array{message: string, line?: int, identifier?: string}>}>,
+     *   errors: list<string>
+     * } $decoded
      * @return list<array{message: string, file: string, line: int, ruleIdentifier: ?string}>
      */
     private static function phpstanIssues(array $decoded): array
@@ -186,7 +210,15 @@ final class PhpstanReportParity
     }
 
     /**
-     * @param AgentReport $decoded
+     * @param array{
+     *   clusters: list<array{
+     *     representativeIssues: list<array{
+     *       message: string,
+     *       ruleIdentifier: ?string,
+     *       location: array{file: string, line: int}
+     *     }>
+     *   }>
+     * } $decoded
      * @return list<array{message: string, file: string, line: int, ruleIdentifier: ?string}>
      */
     private static function agentIssues(array $decoded): array
@@ -210,8 +242,40 @@ final class PhpstanReportParity
     }
 
     /**
-     * @param AgentReport $fullDecoded
-     * @param AgentReport $reducedDecoded
+     * @param array{
+     *   summary: array{suppressedDuplicates: int},
+     *   clusters: list<array{
+     *     clusterId: string,
+     *     ruleIdentifier: ?string,
+     *     affectedFiles: list<string>,
+     *     representativeIssues: list<array{
+     *       id: string,
+     *       message: string,
+     *       ruleIdentifier: ?string,
+     *       location: array{file: string, line: int},
+     *       snippet: array{startLine: int, highlightLine: int, lines: list<string>},
+     *       secondaryLocations: list<array{file: string, line: int}>
+     *     }>,
+     *     suppressedDuplicateCount: int
+     *   }>
+     * } $fullDecoded
+     * @param array{
+     *   summary: array{suppressedDuplicates: int},
+     *   clusters: list<array{
+     *     clusterId: string,
+     *     ruleIdentifier: ?string,
+     *     affectedFiles: list<string>,
+     *     representativeIssues: list<array{
+     *       id: string,
+     *       message: string,
+     *       ruleIdentifier: ?string,
+     *       location: array{file: string, line: int},
+     *       snippet: array{startLine: int, highlightLine: int, lines: list<string>},
+     *       secondaryLocations: list<array{file: string, line: int}>
+     *     }>,
+     *     suppressedDuplicateCount: int
+     *   }>
+     * } $reducedDecoded
      */
     private static function assertReducedSemanticParity(array $fullDecoded, array $reducedDecoded): void
     {
@@ -251,8 +315,30 @@ final class PhpstanReportParity
     }
 
     /**
-     * @param AgentReportCluster $fullCluster
-     * @param AgentReportCluster $reducedCluster
+     * @param array{
+     *   ruleIdentifier: ?string,
+     *   affectedFiles: list<string>,
+     *   representativeIssues: list<array{
+     *     id: string,
+     *     message: string,
+     *     ruleIdentifier: ?string,
+     *     location: array{file: string, line: int},
+     *     snippet: array{startLine: int, highlightLine: int, lines: list<string>},
+     *     secondaryLocations: list<array{file: string, line: int}>
+     *   }>
+     * } $fullCluster
+     * @param array{
+     *   ruleIdentifier: ?string,
+     *   affectedFiles: list<string>,
+     *   representativeIssues: list<array{
+     *     id: string,
+     *     message: string,
+     *     ruleIdentifier: ?string,
+     *     location: array{file: string, line: int},
+     *     snippet: array{startLine: int, highlightLine: int, lines: list<string>},
+     *     secondaryLocations: list<array{file: string, line: int}>
+     *   }>
+     * } $reducedCluster
      */
     private static function assertReducedClusterStillRepresentsFullIssues(array $fullCluster, array $reducedCluster): void
     {
@@ -279,8 +365,22 @@ final class PhpstanReportParity
     }
 
     /**
-     * @param list<AgentReportIssue> $fullIssues
-     * @param list<AgentReportIssue> $reducedIssues
+     * @param list<array{
+     *   id: string,
+     *   message: string,
+     *   ruleIdentifier: ?string,
+     *   location: array{file: string, line: int},
+     *   snippet: array{startLine: int, highlightLine: int, lines: list<string>},
+     *   secondaryLocations: list<array{file: string, line: int}>
+     * }> $fullIssues
+     * @param list<array{
+     *   id: string,
+     *   message: string,
+     *   ruleIdentifier: ?string,
+     *   location: array{file: string, line: int},
+     *   snippet: array{startLine: int, highlightLine: int, lines: list<string>},
+     *   secondaryLocations: list<array{file: string, line: int}>
+     * }> $reducedIssues
      */
     private static function assertAllowedLossiness(array $fullIssues, array $reducedIssues): void
     {
@@ -325,8 +425,36 @@ final class PhpstanReportParity
     }
 
     /**
-     * @param AgentReport $decoded
-     * @return array<string, AgentReportCluster>
+     * @param array{
+     *   clusters: list<array{
+     *     clusterId: string,
+     *     ruleIdentifier: ?string,
+     *     affectedFiles: list<string>,
+     *     representativeIssues: list<array{
+     *       id: string,
+     *       message: string,
+     *       ruleIdentifier: ?string,
+     *       location: array{file: string, line: int},
+     *       snippet: array{startLine: int, highlightLine: int, lines: list<string>},
+     *       secondaryLocations: list<array{file: string, line: int}>
+     *     }>,
+     *     suppressedDuplicateCount: int
+     *   }>
+     * } $decoded
+     * @return array<string, array{
+     *   clusterId: string,
+     *   ruleIdentifier: ?string,
+     *   affectedFiles: list<string>,
+     *   representativeIssues: list<array{
+     *     id: string,
+     *     message: string,
+     *     ruleIdentifier: ?string,
+     *     location: array{file: string, line: int},
+     *     snippet: array{startLine: int, highlightLine: int, lines: list<string>},
+     *     secondaryLocations: list<array{file: string, line: int}>
+     *   }>,
+     *   suppressedDuplicateCount: int
+     * }>
      */
     private static function clustersById(array $decoded): array
     {
@@ -341,7 +469,9 @@ final class PhpstanReportParity
     }
 
     /**
-     * @param AgentReport $decoded
+     * @param array{
+     *   clusters: list<array{affectedFiles: list<string>}>
+     * } $decoded
      * @return list<string>
      */
     private static function affectedFilesForPath(array $decoded, string $path): array

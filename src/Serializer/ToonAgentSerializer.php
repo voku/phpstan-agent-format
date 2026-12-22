@@ -8,10 +8,14 @@ use HelgeSverre\Toon\Toon;
 use Voku\PhpstanAgentFormat\Contract\AgentSerializerInterface;
 use Voku\PhpstanAgentFormat\Dto\PresentationResult;
 
-final class ToonAgentSerializer implements AgentSerializerInterface
+final readonly class ToonAgentSerializer implements AgentSerializerInterface
 {
+    public function __construct(private LeanReport $leanReport = new LeanReport())
+    {
+    }
+
     public function serialize(PresentationResult $presentation): string
     {
-        return Toon::encode($presentation->toArray());
+        return Toon::encode($this->leanReport->build($presentation));
     }
 }
