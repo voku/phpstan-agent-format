@@ -29,6 +29,7 @@ final class ReportRobustnessTest
             self::assertFileNamedLikeThePlaceholderKeepsItsLocation();
             self::assertDefinitionsUseTheFullClassName($directory);
             self::assertDefinitionsKeepStringsAndHiddenParameters($directory);
+            self::assertDefinitionsReplaceSignaturesCutInTheSnippet($directory);
             self::assertAttributesCannotStopTheReport($directory);
             self::assertNamespacesSeparateScopes($directory);
             self::assertScopesIgnoreBracesInStrings($directory);
@@ -140,6 +141,21 @@ PHP);
         $files = [$directory . '/Writer.php' => [['message' => $message, 'line' => 5, 'identifier' => 'argument.type']]];
         TestCase::assertTrue(str_contains(self::report('compact', $files), $signature), 'A signature that starts in the snippet but continues below it should be shown.');
         TestCase::assertTrue(!str_contains(self::report('compact', $files, ['snippetLinesAfter' => 6]), 'def: '), 'A signature that the snippet shows completely should not be repeated.');
+    }
+
+    private static function assertDefinitionsReplaceSignaturesCutInTheSnippet(string $directory): void
+    {
+        $parameters = implode(', ', array_map(static fn (int $i): string => 'string $parameterNumber' . $i, range(1, 10)));
+        file_put_contents($directory . '/Long.php', "<?php\nclass Long {\n    public function run(): void { \$this->send(1); }\n    public function send($parameters): void {}\n}\n");
+        $files = [$directory . '/Long.php' => [[
+            'message' => 'Parameter #1 $parameterNumber1 of method Long::send() expects string, int given.',
+            'line' => 3,
+            'identifier' => 'argument.type',
+        ]]];
+
+        foreach (['toon', 'markdown', 'compact'] as $mode) {
+            TestCase::assertTrue(str_contains(self::report($mode, $files), "public function send($parameters): void"), $mode . ' should show a signature completely if the snippet cuts its line.');
+        }
     }
 
     private static function assertAttributesCannotStopTheReport(string $directory): void

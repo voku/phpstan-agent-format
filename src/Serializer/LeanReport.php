@@ -220,7 +220,8 @@ final readonly class LeanReport
             $result['fixable'] = true;
         }
 
-        $definition = $this->definition($issue);
+        $lines = $this->codeLines($issue->snippet);
+        $definition = $this->definition($issue, $lines);
         if ($definition !== null) {
             $result['definition'] = $definition;
         }
@@ -228,7 +229,6 @@ final readonly class LeanReport
             $result['docblock'] = $issue->docblock;
         }
 
-        $lines = $this->codeLines($issue->snippet);
         if ($lines !== []) {
             $result['snippet'] = ['startLine' => $issue->snippet->startLine, 'lines' => $lines];
         }
@@ -274,8 +274,10 @@ final readonly class LeanReport
 
     /**
      * Only declarations an agent cannot see yet: not the surrounding code and not what the snippet already shows.
+     *
+     * @param list<string> $lines the snippet as it is printed
      */
-    private function definition(AgentIssue $issue): ?string
+    private function definition(AgentIssue $issue, array $lines): ?string
     {
         $definition = $issue->relatedDefinition;
         if ($definition === null || $definition->relation !== RelatedDefinition::RELATION_TARGET) {
@@ -285,7 +287,7 @@ final readonly class LeanReport
         $endLine = max($definition->line, $definition->endLine ?? $definition->line);
         if ($definition->file === $issue->location->file) {
             $surroundsIssue = $definition->line <= $issue->location->line && $issue->location->line <= $endLine;
-            if ($surroundsIssue || $this->showsDefinition($issue->snippet, $definition)) {
+            if ($surroundsIssue || $this->showsDefinition($lines, $issue->snippet->startLine, $definition)) {
                 return null;
             }
         }
@@ -300,16 +302,18 @@ final readonly class LeanReport
     }
 
     /**
-     * Whether the snippet contains the whole signature: with one parameter per line it can end in the middle.
+     * Whether the printed lines contain the whole signature: they can end in the middle of it, and long ones are cut.
+     *
+     * @param list<string> $lines
      */
-    private function showsDefinition(CodeSnippet $snippet, RelatedDefinition $definition): bool
+    private function showsDefinition(array $lines, int $startLine, RelatedDefinition $definition): bool
     {
-        $offset = $definition->line - $snippet->startLine;
-        if ($offset < 0 || $offset >= count($snippet->lines)) {
+        $offset = $definition->line - $startLine;
+        if ($offset < 0 || $offset >= count($lines)) {
             return false;
         }
 
-        $visible = $this->withoutLayout(implode('', array_slice($snippet->lines, $offset)));
+        $visible = $this->withoutLayout(implode('', array_slice($lines, $offset)));
 
         return str_contains($visible, $this->withoutLayout($definition->snippet[0] ?? ''));
     }
