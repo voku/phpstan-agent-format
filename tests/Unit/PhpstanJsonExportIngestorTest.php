@@ -106,6 +106,7 @@ final class PhpstanJsonExportIngestorTest
         );
 
         self::assertTextAfterTheJsonIsSkipped($ingestor);
+        self::assertOnlyACleanExportHasNoErrors($ingestor);
 
         $threw = false;
         try {
@@ -119,8 +120,8 @@ final class PhpstanJsonExportIngestorTest
 
     private static function assertTextAfterTheJsonIsSkipped(PhpstanJsonExportIngestor $ingestor): void
     {
-        $text = 'Offset \'}"\\\' does not exist on array{}|array{a: 1}.';
-        $json = json_encode(['files' => ['/tmp/a.php' => ['messages' => [['message' => $text, 'line' => 1]]]], 'errors' => []], JSON_THROW_ON_ERROR);
+        $text = 'Offset \'}"\\\' does not exist on array{}|array{a: 1}. {"totals":{"errors":0}}';
+        $json = json_encode(['totals' => ['errors' => 0, 'file_errors' => 1], 'files' => ['/tmp/a.php' => ['messages' => [['message' => $text, 'line' => 1]]]], 'errors' => []], JSON_THROW_ON_ERROR);
         $trailers = [
             "Elapsed time: 1.11 seconds\nPeak memory: 74 MB\n",
             "PHP Warning:  failed loading /tmp/{project}/extension.php\n",
@@ -141,6 +142,68 @@ final class PhpstanJsonExportIngestorTest
             }
             json_decode($broken);
             TestCase::assertSame(json_last_error_msg(), $message, 'Truncated JSON should still be rejected: ' . $broken);
+        }
+    }
+
+    private static function assertOnlyACleanExportHasNoErrors(PhpstanJsonExportIngestor $ingestor): void
+    {
+        $none = ['fileSpecificErrors' => [], 'notFileSpecificErrors' => []];
+        foreach ([
+            '{"totals":{"errors":0,"file_errors":0},"files":{},"errors":[]}',
+            '{"totals":{"errors":0,"file_errors":0},"files":[],"errors":[]}',
+            '{"files":[],"errors":[]}',
+        ] as $clean) {
+            TestCase::assertSame($none, $ingestor->ingest($clean), 'A clean run has no errors: ' . $clean);
+        }
+
+        foreach ([
+            '{}',
+            '[]',
+            '{"files":{}}',
+            '{"errors":[]}',
+            '{"message":"Not Found"}',
+            '{"files":null,"errors":null}',
+            '{"totals":{"errors":0,"file_errors":3},"files":{},"errors":[]}',
+            '{"totals":{"errors":1,"file_errors":0},"files":{},"errors":[]}',
+            '{"totals":{"errors":0,"file_errors":"3"},"files":{},"errors":[]}',
+            '{"totals":5,"files":{},"errors":[]}',
+            '{"files":{"/tmp/a.php":{"errors":1,"messages":[]}},"errors":[]}',
+            '{"files":{"/tmp/a.php":{"errors":1,"messages":[{"message":"","line":1}]}},"errors":[]}',
+            '{"files":{},"errors":[{"message":"Not a string"}]}',
+        ] as $unknown) {
+            foreach ([$unknown, json_decode($unknown, true)] as $payload) {
+                $rejected = false;
+                try {
+                    $ingestor->ingest($payload);
+                } catch (InvalidArgumentException) {
+                    $rejected = true;
+                }
+                TestCase::assertTrue($rejected, 'This does not say that the run was clean: ' . $unknown);
+            }
+        }
+
+        $clean = '{"totals":{"errors":0,"file_errors":0},"files":{},"errors":[]}';
+        $failed = '{"totals":{"errors":1,"file_errors":0},"files":{},"errors":["Problem"]}';
+        foreach ([
+            '',
+            "\n",
+            "Invalid configuration:\nUnexpected item 'parameters › nope'.\n",
+            $clean . $failed,
+            $clean . "\n" . json_encode(json_decode($failed), JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR),
+            $failed . "\n" . $clean,
+            $failed . "\n" . $failed,
+            $clean . "\n> phpstan analyse -c {b}.neon\n" . $failed,
+            'src: ' . $failed . "\n" . $clean,
+            "[\n" . $clean . ",\n" . $failed . "\n]",
+            $clean . "\n" . '{"errors":["Problem"],"files":{},"totals":{"errors":1,"file_errors":0}}',
+        ] as $noExport) {
+            $rejected = false;
+            try {
+                $ingestor->ingest($noExport);
+            } catch (JsonException|InvalidArgumentException) {
+                $rejected = true;
+            }
+            TestCase::assertTrue($rejected, 'This is not one PHPStan export: ' . $noExport);
         }
     }
 }

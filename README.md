@@ -54,6 +54,7 @@ Paste this into your coding agent's system prompt or context:
 > Make the **smallest safe code change**. Do not add ignores, casts or `@var` to silence an error.
 > Re-run PHPStan and confirm that the cluster disappears before moving on.
 > If the report has a `nextStep`, it is incomplete: fix what is shown, then re-run for the rest.
+> The code is clean only if there is a report with `totalIssues: 0` and the exit code is `0`. No report is never a success: PHPStan stopped before it could write one, for example because of an invalid config, a missing path, the memory limit or a timeout. Read the exit code and stderr, solve that and re-run.
 > If `summary` has `fixableIssues` and you are allowed to edit files, repeat the PHPStan command of this report with `--fix`, same config and same paths. Then review the diff and run the report again.
 
 Recommended agent loop:
@@ -361,6 +362,7 @@ Then hand the markdown report to your agent:
 
 ```text
 Read the phpstan-agent-format report.
+If it is empty, PHPStan stopped before it could write it. That is not a success: run PHPStan again and read its exit code and stderr.
 Treat each cluster as one underlying problem.
 Fix root causes instead of patching duplicates.
 Keep changes minimal and preserve behavior.
@@ -568,5 +570,9 @@ If you already produce `phpstan --error-format=json`, reformat that payload with
 $formatter = new AgentErrorFormatter(['agentFormat' => ['outputMode' => 'toon']]);
 $result = $formatter->formatPhpstanJsonExport($jsonString);
 ```
+
+The text has to come from one PHPStan run. Notes and warnings around the JSON are skipped, so the message of a second run that failed would be skipped, too.
+
+If PHPStan stopped before it wrote the export, there is nothing to reformat. The method then throws a `JsonException`, or an `InvalidArgumentException` for JSON that has no errors but is not the export of a clean run either, for example `{}` or `totals` that count errors which are not listed. An exception never means that the code is clean.
 
 The repository CI dogfoods both modes: PHPStan runs once with the default formatter, once with `--error-format=agent`, and again against committed fixture configs that exercise the agent envelope on real output.

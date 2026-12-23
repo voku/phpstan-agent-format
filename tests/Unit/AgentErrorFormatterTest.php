@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Voku\PhpstanAgentFormat\Tests\Unit;
 
 use HelgeSverre\Toon\Toon;
+use InvalidArgumentException;
+use JsonException;
 use PHPStan\Command\AnalysisResult;
 use PHPStan\Command\Output;
 use stdClass;
@@ -22,6 +24,7 @@ final class AgentErrorFormatterTest
         self::assertCutClustersAreCounted();
         self::assertTipsKeepTheirCharacters();
         self::assertIncompleteResultsAreMarked();
+        self::assertUnprovenSuccessIsNoReport();
         self::assertFixableIssuesAreCounted();
         self::assertTheDocumentationIsNamedWhereNoHintIsGiven();
     }
@@ -429,6 +432,24 @@ PHP);
 
             $complete = $formatter->formatPhpstanJsonExport($ordinary);
             TestCase::assertTrue(stripos($complete, 'incomplete') === false && !str_contains($complete, 'nextStep'), $outputMode . ' must not call a complete result incomplete.');
+        }
+    }
+
+    private static function assertUnprovenSuccessIsNoReport(): void
+    {
+        foreach (['json', 'toon', 'ndjson', 'markdown', 'compact'] as $outputMode) {
+            $formatter = new AgentErrorFormatter(['outputMode' => $outputMode]);
+            foreach (['', '{}', '[]', '{"totals":{"errors":0,"file_errors":3},"files":{},"errors":[]}'] as $payload) {
+                $report = null;
+                try {
+                    $report = $formatter->formatPhpstanJsonExport($payload);
+                } catch (InvalidArgumentException|JsonException) {
+                }
+                TestCase::assertSame(null, $report, $outputMode . ' must not report success for: ' . $payload);
+            }
+
+            $clean = $formatter->formatPhpstanJsonExport('{"totals":{"errors":0,"file_errors":0},"files":[],"errors":[]}');
+            TestCase::assertTrue($clean !== '', $outputMode . ' must report a clean run.');
         }
     }
 
