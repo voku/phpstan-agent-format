@@ -13,7 +13,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Changed
 
-- `nextStep` asks for one new run of the whole project. Before, it also suggested to analyse single files, and agents then ran PHPStan file by file.
+- `nextStep` asks for one new run of the whole project. Before, it also suggested to analyse single files.
 - Compact text prints one line per omitted file.
 
 ## [0.5.1] - 2026-12-23
