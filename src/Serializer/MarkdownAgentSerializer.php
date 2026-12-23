@@ -102,7 +102,7 @@ final readonly class MarkdownAgentSerializer implements AgentSerializerInterface
         if (isset($root['omittedFiles'])) {
             $lines[] = '## Not shown';
             foreach ($root['omittedFiles'] as $entry) {
-                $lines[] = sprintf('- %s: %d issues', self::code($entry['file']), $entry['issues']);
+                $lines[] = sprintf('- %s: %d issues%s', self::code($entry['file']), $entry['issues'], $entry['rules'] !== '' ? ' ' . self::code($entry['rules']) : '');
             }
             $lines[] = '';
         }

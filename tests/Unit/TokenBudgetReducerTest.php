@@ -27,6 +27,7 @@ final class TokenBudgetReducerTest
         self::assertReducerShrinksSnippetsBeforeDroppingRepresentatives();
         self::assertReducerDropsExtraRepresentativeIssuesWhenNeeded();
         self::assertBudgetIsALimitAndNothingGetsLost();
+        self::assertOmittedIssuesAreListedByRuleAndLine();
     }
 
     private static function assertBudgetIsALimitAndNothingGetsLost(): void
@@ -53,6 +54,49 @@ final class TokenBudgetReducerTest
             TestCase::assertTrue(str_contains($output, sprintf('Incomplete report: %d issues', $reduced->omittedIssues())), $mode . ' should tell the agent that issues are missing.');
             TestCase::assertTrue(str_contains($output, sprintf('/tmp/File%02d.php', count($reduced->clusters))), $mode . ' should tell the agent where the missing issues are.');
         }
+    }
+
+    private static function assertOmittedIssuesAreListedByRuleAndLine(): void
+    {
+        $presentation = static fn (IssueCluster ...$clusters): PresentationResult => new PresentationResult('tool', '2.1.x', 100, 0, [], new TokenStats(0, 1500, false), omittedClusters: array_values($clusters));
+
+        $two = $presentation(
+            self::omittedCluster('c1', 3, ['return.type' => [9, 7], '' => [3]]),
+            self::omittedCluster('c2', 14, ['argument.type' => [40, 12, 12], 'return.type' => [8], 'new.static' => range(21, 30)]),
+        );
+        TestCase::assertSame([[
+            'file' => '/tmp/a.php',
+            'issues' => 17,
+            'rules' => [
+                ['ruleIdentifier' => 'new.static', 'issues' => 10, 'lines' => range(21, 28)],
+                ['ruleIdentifier' => 'argument.type', 'issues' => 3, 'lines' => [12, 40]],
+                ['ruleIdentifier' => 'return.type', 'issues' => 3, 'lines' => [7, 8, 9]],
+                ['ruleIdentifier' => null, 'issues' => 1, 'lines' => [3]],
+            ],
+        ]], $two->toArray()['omittedFiles'] ?? null, 'Programs should get every rule with its number of issues and the first lines.');
+
+        $list = 'new.static(10):21,22,23,24,25,26,27,28 argument.type(3):12,40 return.type:7,8,9 n/a:3';
+        foreach (['agentToon' => '/tmp/a.php,17,"' . $list . '"', 'agentMarkdown' => '- `/tmp/a.php`: 17 issues `' . $list . '`', 'agentCompact' => "omitted:\n  /tmp/a.php(17) " . $list . "\n"] as $mode => $expected) {
+            TestCase::assertTrue(str_contains(SerializerFactory::forMode($mode)->serialize($two), $expected), $mode . ' should list the omitted issues by rule and line.');
+        }
+
+        $rules = [];
+        for ($i = 0; $i < 11; ++$i) {
+            $rules['rule.r' . chr(97 + $i)] = [$i + 1];
+        }
+        $compact = SerializerFactory::forMode('agentCompact')->serialize($presentation(self::omittedCluster('c1', 11, $rules)));
+        TestCase::assertTrue(str_contains($compact, "rule.rh:8 +3 more\n") && !str_contains($compact, 'rule.ri'), 'Rules beyond the limit should be counted, not dropped silently.');
+        TestCase::assertTrue(!str_contains($compact, 'single file'), 'The report should not send an agent through the project file by file.');
+    }
+
+    /**
+     * @param array<string, list<int>> $linesPerRule
+     */
+    private static function omittedCluster(string $id, int $issues, array $linesPerRule): IssueCluster
+    {
+        $issue = self::createIssue(id: 'i1', snippetLines: ['a'], secondaryLocationLines: []);
+
+        return new IssueCluster($id, 'same-rule-same-symbol', null, 'root', 'fix', 0.6, [], array_fill(0, $issues, $issue), 0, issuesPerFile: ['/tmp/a.php' => $issues], linesPerRule: ['/tmp/a.php' => $linesPerRule]);
     }
 
     private static function assertLargeBudgetKeepsFullContext(): void

@@ -79,7 +79,10 @@ final readonly class CompactTextAgentSerializer implements AgentSerializerInterf
         }
 
         if (isset($root['omittedFiles'])) {
-            $lines[] = 'omitted: ' . implode(' ', array_map(static fn (array $entry): string => sprintf('%s(%d)', $entry['file'], $entry['issues']), $root['omittedFiles']));
+            $lines[] = 'omitted:';
+            foreach ($root['omittedFiles'] as $entry) {
+                $lines[] = rtrim(sprintf('  %s(%d) %s', $entry['file'], $entry['issues'], self::word($entry['rules'])));
+            }
         }
 
         if (isset($root['nextStep'])) {

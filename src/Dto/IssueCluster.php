@@ -15,6 +15,7 @@ final readonly class IssueCluster
      * @param list<AgentIssue> $additionalIssues Further distinct messages, reported without context.
      * @param array<string, int> $issuesPerFile
      * @param int $additionalIssuesOmitted Distinct messages that are only counted; their lines are in $affectedFiles.
+     * @param array<string, array<string, list<int>>> $linesPerRule One line per issue, by file and rule identifier ('' without one).
      */
     public function __construct(
         public string $clusterId,
@@ -29,6 +30,7 @@ final readonly class IssueCluster
         public array $additionalIssues = [],
         public array $issuesPerFile = [],
         public int $additionalIssuesOmitted = 0,
+        public array $linesPerRule = [],
     ) {
     }
 
@@ -124,6 +126,7 @@ final readonly class IssueCluster
             additionalIssues: $this->additionalIssues,
             issuesPerFile: $this->issuesPerFile,
             additionalIssuesOmitted: $this->additionalIssuesOmitted,
+            linesPerRule: $this->linesPerRule,
         );
     }
 
@@ -167,6 +170,7 @@ final readonly class IssueCluster
             additionalIssues: $visible,
             issuesPerFile: $this->issuesPerFile,
             additionalIssuesOmitted: $this->additionalIssuesOmitted + count($additional) - count($visible),
+            linesPerRule: $this->linesPerRule,
         );
     }
 }

@@ -134,10 +134,12 @@ final readonly class IssueClusterer
 
         $affectedFiles = [];
         $issuesPerFile = [];
+        $linesPerRule = [];
         foreach ($group as $issue) {
             $affectedFiles[$issue->location->file . ':' . $issue->location->line] = true;
             if ($issue->hasFile()) {
                 $issuesPerFile[$issue->location->file] = ($issuesPerFile[$issue->location->file] ?? 0) + 1;
+                $linesPerRule[$issue->location->file][$issue->ruleIdentifier ?? ''][] = $issue->location->line;
             }
         }
         $affectedFiles = array_keys($affectedFiles);
@@ -156,6 +158,7 @@ final readonly class IssueClusterer
             additionalIssues: $additional,
             issuesPerFile: $issuesPerFile,
             additionalIssuesOmitted: $additionalOmitted,
+            linesPerRule: $linesPerRule,
         );
     }
 

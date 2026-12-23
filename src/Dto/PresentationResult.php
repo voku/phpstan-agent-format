@@ -14,6 +14,8 @@ final readonly class PresentationResult
     private const IDENTIFIER_DOCS = 'https://phpstan.org/error-identifiers/{ruleIdentifier}';
 
     private const MAX_OMITTED_FILES = 20;
+    private const MAX_OMITTED_RULES = 8;
+    private const MAX_OMITTED_LINES = 8;
 
     /**
      * @param list<IssueCluster> $clusters
@@ -65,6 +67,38 @@ final readonly class PresentationResult
     }
 
     /**
+     * What the omitted issues of a file are, most frequent rule first. Limited, because it uses the token budget of the
+     * clusters: `issues` counts all of a rule, also beyond the listed lines.
+     *
+     * @return list<array{ruleIdentifier: ?string, issues: int, lines: list<int>}>
+     */
+    private function omittedRules(string $file): array
+    {
+        $rules = [];
+        foreach ($this->omittedClusters as $cluster) {
+            foreach ($cluster->linesPerRule[$file] ?? [] as $rule => $lines) {
+                $rules[$rule] = [...$rules[$rule] ?? [], ...$lines];
+            }
+        }
+
+        ksort($rules);
+        uasort($rules, static fn (array $a, array $b): int => count($b) <=> count($a));
+
+        $result = [];
+        foreach (array_slice($rules, 0, self::MAX_OMITTED_RULES, true) as $rule => $lines) {
+            $unique = array_values(array_unique($lines));
+            sort($unique);
+            $result[] = [
+                'ruleIdentifier' => $rule !== '' ? $rule : null,
+                'issues' => count($lines),
+                'lines' => array_slice($unique, 0, self::MAX_OMITTED_LINES),
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
      * What to do about issues that are not part of this report, or null when it is complete.
      */
     public function nextStep(): ?string
@@ -76,7 +110,7 @@ final readonly class PresentationResult
 
         if ($this->omittedClusters !== []) {
             $steps[] = sprintf(
-                'Incomplete report: %d issues in %d clusters are not shown. Fix the clusters above and re-run, or analyse a single file or directory by passing its path to PHPStan.',
+                'Incomplete report: %d issues in %d clusters are not shown. Their rules and lines are listed by file. Fix the clusters above and what is clear from that list, then re-run for the whole project to see the next clusters in full.',
                 $this->omittedIssues(),
                 count($this->omittedClusters),
             );
@@ -129,7 +163,7 @@ final readonly class PresentationResult
      *         additionalIssues?: list<array{message: string, ruleIdentifier: ?string, location: array{file: string, line: int}, tip?: string, fixable?: bool, ignorable?: false}>,
      *         additionalIssuesOmitted?: int
      *     }>,
-     *     omittedFiles?: list<array{file: string, issues: int}>,
+     *     omittedFiles?: list<array{file: string, issues: int, rules: list<array{ruleIdentifier: ?string, issues: int, lines: list<int>}>}>,
      *     nextStep?: string,
      *     noticesAdvisory?: string,
      *     notices?: list<array{id: string, title: string, message: string, subject?: string, refs: list<string>}>
@@ -180,7 +214,7 @@ final readonly class PresentationResult
             $result['summary']['omittedFiles'] = \count($files);
             $result['omittedFiles'] = [];
             foreach (\array_slice($files, 0, self::MAX_OMITTED_FILES, true) as $file => $issues) {
-                $result['omittedFiles'][] = ['file' => $file, 'issues' => $issues];
+                $result['omittedFiles'][] = ['file' => $file, 'issues' => $issues, 'rules' => $this->omittedRules($file)];
             }
         }
 

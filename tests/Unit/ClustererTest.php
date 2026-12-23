@@ -105,6 +105,7 @@ final class ClustererTest
         TestCase::assertSame(1, count($clusters), 'One message about one symbol should be one cluster, also across files.');
         TestCase::assertSame(['/tmp/a.php:5', '/tmp/b.php:9'], $clusters[0]->affectedFiles, 'All call sites should be listed.');
         TestCase::assertSame(['/tmp/a.php' => 1, '/tmp/b.php' => 1], $clusters[0]->issuesPerFile, 'Issues should be counted per file.');
+        TestCase::assertSame(['/tmp/a.php' => ['argument.type' => [5]], '/tmp/b.php' => ['argument.type' => [9]]], $clusters[0]->linesPerRule, 'The lines should be known per file and rule.');
     }
 
     private static function assertConsequencesJoinTheirCause(): void

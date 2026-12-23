@@ -28,7 +28,7 @@ use Voku\PhpstanAgentFormat\Support\Utf8;
  *     identifierDocs?: string,
  *     repairGuide?: list<array{kind: string, rootCauseSummary: string, repairStrategySummary: string}>,
  *     clusters: list<LeanCluster>,
- *     omittedFiles?: list<array{file: string, issues: int}>,
+ *     omittedFiles?: list<array{file: string, issues: int, rules: string}>,
  *     nextStep?: string,
  *     noticesAdvisory?: string,
  *     notices?: list<array{id: string, title: string, message: string, subject?: string, refs: list<string>}>
@@ -73,7 +73,11 @@ final readonly class LeanReport
 
         if (isset($full['omittedFiles'])) {
             $root['omittedFiles'] = array_map(
-                fn (array $entry): array => ['file' => $this->projectPath->relative($entry['file']), 'issues' => $entry['issues']],
+                fn (array $entry): array => [
+                    'file' => $this->projectPath->relative($entry['file']),
+                    'issues' => $entry['issues'],
+                    'rules' => self::omittedRules($entry['rules'], $entry['issues']),
+                ],
                 $full['omittedFiles'],
             );
         }
@@ -88,6 +92,28 @@ final readonly class LeanReport
         }
 
         return $root;
+    }
+
+    /**
+     * `argument.type:12,40 return.type(15):7,9 +3 more`. A rule has a count if not each of its issues has a line of its
+     * own in the list. The end counts the issues of rules that are not listed.
+     *
+     * @param list<array{ruleIdentifier: ?string, issues: int, lines: list<int>}> $rules
+     */
+    private static function omittedRules(array $rules, int $issues): string
+    {
+        $parts = [];
+        foreach ($rules as $rule) {
+            $issues -= $rule['issues'];
+            $count = $rule['issues'] !== count($rule['lines']) ? '(' . $rule['issues'] . ')' : '';
+            $parts[] = ($rule['ruleIdentifier'] ?? 'n/a') . $count . ':' . implode(',', $rule['lines']);
+        }
+
+        if ($parts !== [] && $issues > 0) {
+            $parts[] = sprintf('+%d more', $issues);
+        }
+
+        return implode(' ', $parts);
     }
 
     /**
