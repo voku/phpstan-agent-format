@@ -38,10 +38,10 @@ final readonly class TokenBudgetReducer
     private const MINIMAL_ADDITIONAL_ISSUES = 5;
 
     /**
-     * Agents often read only the end of the output, mostly with `| tail -80`, and run PHPStan again if the start is missing.
-     * The rest is for the lines that PHPStan itself prints.
+     * Agents often read only the end of the output, mostly with `2>&1 | tail -80`, and run PHPStan again if the start is
+     * missing. The rest is for PHPStan itself: it prints 17 lines of instructions if it detects an agent.
      */
-    private const MAX_LINES_AT_ONCE = 75;
+    private const MAX_LINES_AT_ONCE = 60;
 
     private AgentSerializerInterface $serializer;
     private bool $isForPrograms;

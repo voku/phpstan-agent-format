@@ -232,7 +232,7 @@ final class TokenBudgetReducerTest
         $long = $report(12, 'toon');
         TestCase::assertTrue(!str_contains($long, 'snippet:') && str_contains($long, 'Message 12.'), 'A report that is too long with code should list every issue: ' . $long);
         TestCase::assertTrue(str_contains($long, "declarations[6]{location,code}:\n  \"/tmp/b.php:10\",\"public function x1(): void\"\n  \"/tmp/b.php:20\""), 'Each declaration should be listed once, in line order: ' . $long);
-        TestCase::assertTrue(substr_count($long, "\n") < 75, 'The list should be short enough to be read at once.');
+        TestCase::assertTrue(substr_count($long, "\n") < 60, 'The list should be short enough to be read at once.');
 
         TestCase::assertTrue(str_contains($report(30, 'compact'), "\ndef: /tmp/b.php:10 public function x1(): void\n"), 'Compact text should show the declarations.');
         TestCase::assertTrue(str_contains($report(12, 'markdown'), "## Declarations\n- `/tmp/b.php:10` public function x1(): void\n"), 'Markdown should show the declarations.');

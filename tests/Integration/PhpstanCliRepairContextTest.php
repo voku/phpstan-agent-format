@@ -24,10 +24,14 @@ final class PhpstanCliRepairContextTest
             self::assertWholeProjectIsListedByFile($source, $report);
         }
 
-        foreach (self::reports(['Order.php', 'FormatsPrice.php']) as $source => $report) {
-            self::assertEveryIssueIsAccountedFor($source, 7, $report);
+        foreach (self::reports(['Order.php']) as $source => $report) {
+            self::assertEveryIssueIsAccountedFor($source, 6, $report);
             self::assertUnknownClassComesFirst($source, $report['clusters'][0]);
             self::assertUndefinedMethodExplainsMixed($source, $report['clusters']);
+        }
+
+        foreach (self::reports(['Cart.php', 'FormatsPrice.php']) as $source => $report) {
+            self::assertEveryIssueIsAccountedFor($source, 5, $report);
             self::assertTraitErrorsPointToTheTrait($source, $report['clusters']);
         }
 
@@ -144,7 +148,7 @@ final class PhpstanCliRepairContextTest
      */
     private static function assertTraitErrorsPointToTheTrait(string $source, array $clusters): void
     {
-        $issue = self::clusterWith($clusters, 'Order::formatPrice() should return string')['representativeIssues'][0];
+        $issue = self::clusterWith($clusters, 'Cart::formatPrice() should return string')['representativeIssues'][0];
 
         TestCase::assertSame('tests/Fixture/Shop/FormatsPrice.php:11', $issue['location'] ?? null, $source . ' should report the trait file, not the class that uses the trait.');
         TestCase::assertTrue(str_contains(implode("\n", $issue['snippet']['lines'] ?? []), 'return $cents / 100;'), $source . ' should show the code of the trait.');
