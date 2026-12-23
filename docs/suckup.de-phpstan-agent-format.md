@@ -155,7 +155,7 @@ Then run PHPStan with the new formatter:
 vendor/bin/phpstan analyse --error-format=agent
 ```
 
-That is enough to get agent-ready output. The default TOON mode is already optimized for token-efficient repair loops.
+That is enough to get agent-ready output. A short report shows the code around each error. A longer one lists every error by file, so the agent can read about 20 errors at once instead of running PHPStan again for the part it missed.
 
 ## 🤖 Agent workflow
 
