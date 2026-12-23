@@ -9,7 +9,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [0.7.0] - 2026-12-23
 
-Reports in TOON, markdown and compact text are now short enough for agents to read them at once. JSON and NDJSON keep their format.
+TOON, markdown and compact text now switch to the list by file much earlier, so agents can read a report with about 20 errors at once. With many more errors, the list is still longer than that. JSON and NDJSON keep their format.
 
 Check this point when you update from 0.6:
 
