@@ -10,39 +10,49 @@ namespace Voku\PhpstanAgentFormat\Support;
 final class TypeStrings
 {
     /**
+     * A string literal such as 'HTTP 200 OK' or 'it\'s'. PHPStan prints the keys of a shape without escapes, so a key
+     * such as 'App\' may end with a backslash.
+     */
+    private const LITERAL = '(?:(?<=[{ ])(?:\'[^\']*+\'|"[^"]*+")(?=\??: )|\'(?:[^\'\\\\]++|\\\\.)*+\'|"(?:[^"\\\\]++|\\\\.)*+")';
+
+    /**
      * @return list<string>
      */
     public static function topLevelUnion(string $type): array
     {
-        $type = trim($type);
+        $structure = self::maskLiterals($type);
         $parts = [];
-        $current = '';
+        $start = 0;
         $depth = 0;
-        $quote = null;
 
         for ($i = 0, $length = strlen($type); $i < $length; ++$i) {
-            $character = $type[$i];
+            $character = $structure[$i];
 
-            if ($quote !== null) {
-                $quote = $character === $quote ? null : $quote;
-            } elseif ($character === "'" || $character === '"') {
-                $quote = $character;
-            } elseif (str_contains('<{([', $character)) {
+            if (str_contains('<{([', $character)) {
                 ++$depth;
             } elseif (str_contains('>})]', $character)) {
                 $depth = max(0, $depth - 1);
             } elseif ($character === '|' && $depth === 0) {
-                $parts[] = trim($current);
-                $current = '';
-                continue;
+                $parts[] = trim(substr($type, $start, $i - $start));
+                $start = $i + 1;
             }
-
-            $current .= $character;
         }
 
-        $parts[] = trim($current);
+        $parts[] = trim(substr($type, $start));
 
         return array_values(array_filter($parts, static fn (string $part): bool => $part !== ''));
+    }
+
+    /**
+     * Replaces the content of every string literal, so that only the structure of the type is left. Offsets stay the same.
+     */
+    public static function maskLiterals(string $type): string
+    {
+        return preg_replace_callback(
+            '/' . self::LITERAL . '/s',
+            static fn (array $match): string => "'" . str_repeat('_', strlen($match[0]) - 2) . "'",
+            $type,
+        ) ?? $type;
     }
 
     /**
@@ -68,14 +78,35 @@ final class TypeStrings
      */
     public static function mentionsMixed(string $type): bool
     {
-        $withoutLiterals = preg_replace('/\'[^\']*\'|"[^"]*"/', '', $type) ?? $type;
-
-        return preg_match('/(?<![\\\\\w$-])mixed(?![\\\\\w-]|\??:)/i', $withoutLiterals) === 1;
+        return preg_match('/(?<![\\\\\w$-])mixed(?![\\\\\w-]|\??:)/i', self::maskLiterals($type)) === 1;
     }
 
     public static function isGeneric(string $type): bool
     {
-        return preg_match('/[A-Za-z_\\\\][A-Za-z0-9_\\\\-]*\s*<.+>/', $type) === 1;
+        return preg_match('/[A-Za-z_\\\\][A-Za-z0-9_\\\\-]*\s*<.+>/', self::withoutRanges(self::maskLiterals($type))) === 1;
+    }
+
+    /**
+     * True when only ranges such as `int<0, max>` and `float<0.0, 1.5>` or number literals keep the types from matching.
+     */
+    public static function differOnlyInRange(string $expected, string $inferred): bool
+    {
+        if (self::withoutRanges($expected . ' ' . $inferred) === $expected . ' ' . $inferred) {
+            return false;
+        }
+
+        $baseTypes = static fn (string $type): array => self::topLevelUnion(preg_replace(
+            ['/' . self::LITERAL . '(*SKIP)(*FAIL)|(?<![\w.$-])-?\d+\.\d+(?!\w)/', '/' . self::LITERAL . '(*SKIP)(*FAIL)|(?<![\w.$-])-?\d+(?![\w.]|\??:)/'],
+            ['float', 'int'],
+            self::withoutRanges($type),
+        ) ?? $type);
+
+        return array_diff($baseTypes($inferred), $baseTypes($expected)) === [];
+    }
+
+    private static function withoutRanges(string $type): string
+    {
+        return preg_replace('/' . self::LITERAL . '(*SKIP)(*FAIL)|\b(int|float)<[^<>]*>/', '$1', $type) ?? $type;
     }
 
     public static function hasShape(string $type): bool

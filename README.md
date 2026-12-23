@@ -54,6 +54,7 @@ Paste this into your coding agent's system prompt or context:
 > Make the **smallest safe code change**. Do not add ignores, casts or `@var` to silence an error.
 > Re-run PHPStan and confirm that the cluster disappears before moving on.
 > If the report has a `nextStep`, it is incomplete: fix what is shown, then re-run for the rest.
+> If `summary` has `fixableIssues` and you are allowed to edit files, repeat the PHPStan command of this report with `--fix`, same config and same paths. Then review the diff and run the report again.
 
 Recommended agent loop:
 
@@ -76,7 +77,15 @@ When an agent needs JSON instead of TOON (e.g. for structured tool output), set 
 
 Starting with PHPStan **2.3.5**, a representative issue can include `fixable: true` when PHPStan explicitly provides an automatic AST fix. This also survives conversion from PHPStan's `--error-format=json` exports. The field is **omitted** for older PHPStan versions, non-fixable issues, and unknown fixability. `repairStrategySummary` is an advisory hint, **not** a verified automatic fix.
 
-`phpstan analyse --fix` and `--fix-ignored` belong to **PHPStan itself**, not this formatter. Do not run them as part of a read-only reporting or approval workflow; they can modify source files or ignored-error configuration. Verify diffs and rerun analysis/tests before accepting any fix. The extension stays registered through `extension.neon` for compatibility with PHPStan 2.1+, even though PHPStan 2.3.5 adds optional attribute-based registration.
+The summary counts them: `fixableIssues` are all fixable issues of the run, shown or not. `fixableIgnoredIssues` are errors that are ignored, for example by the baseline, but could be fixed. PHPStan's JSON export does not contain ignored errors, so a reformatted export never has the second count.
+
+`phpstan analyse --fix` and `--fix-ignored` belong to **PHPStan itself**, not this formatter:
+
+- They can modify source files, the PHPStan config and the baseline. Do not run them as part of a read-only reporting or approval workflow. Verify diffs and rerun analysis/tests before accepting any fix.
+- Their exit code does not tell whether the project is clean: `0` means that every fixable error was fixed, others can remain. Only the next `analyse --error-format=agent` run shows what is left.
+- `--fix-ignored` changes code whose errors the project has accepted. Use it only on request.
+
+The extension stays registered through `extension.neon` for compatibility with PHPStan 2.1+, even though PHPStan 2.3.5 adds optional attribute-based registration.
 
 ---
 
@@ -403,6 +412,9 @@ The sample uses short class names to stay readable. Optional fields appear only 
 | `suppressedDuplicateCount` | Issues that only repeat a printed message |
 | `line`, `rule`, `tip`, `fixable` | Per issue: the line in the same file as the issue above, a rule that differs from the cluster, the PHPStan tip, the auto-fix evidence |
 | `summary.omittedIssues`, `omittedFiles`, `nextStep` | The report is incomplete: how many issues are missing, where they are and what to do |
+| `summary.incomplete` | PHPStan stopped early, for example because of a syntax error or a crash, and hides all other errors. `nextStep` is set, too |
+| `summary.fixableIssues`, `summary.fixableIgnoredIssues` | How many issues PHPStan can fix itself, see [auto-fix metadata](#phpstan-23-auto-fix-metadata) |
+| `identifierDocs` | Where PHPStan documents a rule identifier, if a cluster has no repair hint. Rules of other packages may have no page there |
 
 Every issue is part of exactly one cluster, and every cluster is either shown or counted in `omittedClusters`, so the numbers always add up to `totalIssues`.
 
@@ -470,22 +482,25 @@ Issues share a cluster when one change is likely to fix them:
 - the same rule, function and type otherwise
 - the same rule at least five times in one file
 
-Blocking clusters come first (syntax errors, unknown classes, configuration errors), then the ones that remove the most issues.
+Blocking clusters come first (syntax errors, crashes, unknown classes, configuration errors), then the ones that remove the most issues.
 
 | `kind` | Typical message |
 |---|---|
 | `syntax-error` | Syntax error, unexpected … |
+| `phpstan-internal-error` | Internal error: … or Child process error … |
 | `unknown-class` | … on an unknown class … |
 | `untyped-mixed-value` | Cannot call method … on mixed. |
 | `nullable-propagation` | … expects string, string\|null given. |
 | `missing-type-declaration` | … has no value type specified in iterable type array. |
+| `value-range-mismatch` | … expects int<1, 5>, int<0, 9> given. |
 | `generic-template-drift` | … should return array<int, string> but returns array<string, int>. |
 | `array-shape-drift` | … should return array{foo: int} but returns array{foo: string}. |
 | `undefined-member-from-inferred-type` | Call to an undefined method … |
 | `invalid-offset-access` | Offset … does not exist on … |
 | `redundant-condition` | … will always evaluate to true. |
 | `stale-ignore-noise` | No error to ignore is reported on line … |
-| `same-rule-same-symbol` | Everything else. It has no entry in `repairGuide`: the PHPStan message is the only reliable guidance. |
+| `ignore-count-mismatch` | Ignored error pattern … is expected to occur 1 time, but occurred 2 times. |
+| `same-rule-same-symbol` | Everything else. It has no entry in `repairGuide`: the PHPStan message and the documentation of the rule (`identifierDocs`) are the only reliable guidance. |
 
 ---
 

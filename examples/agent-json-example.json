@@ -1,16 +1,17 @@
 {
     "tool": "phpstan-agent-format",
-    "phpstanVersion": "2.3.7",
+    "phpstanVersion": "2.4.1",
     "summary": {
         "totalIssues": 17,
         "clusters": 8,
         "suppressedDuplicates": 0,
         "tokenStats": {
-            "estimatedTokens": 11539,
+            "estimatedTokens": 11555,
             "tokenBudget": 12000,
             "wasReduced": true
         }
     },
+    "identifierDocs": "https://phpstan.org/error-identifiers/{ruleIdentifier}",
     "clusters": [
         {
             "clusterId": "dd17f67d2dd7",

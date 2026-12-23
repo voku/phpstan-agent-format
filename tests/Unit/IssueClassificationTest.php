@@ -38,6 +38,44 @@ final class IssueClassificationTest
         ['class.notFound', 'Call to method send() on an unknown class App\Maler.', 'unknown-class', null],
         ['missingType.iterableValue', 'Method App\Repo::all() return type has no value type specified in iterable type array.', 'missing-type-declaration', null],
         ['phpstan.parse', "Syntax error, unexpected ';' on line 3", 'syntax-error', null],
+        ['phpstan.internal', 'Internal error: boom while analysing file /project/src/Example.php', 'phpstan-internal-error', null],
+        ['phpstan.reflection', 'Reflection error: App\User not found.', 'unknown-class', null],
+        ['attribute.notFound', 'Attribute class App\Route does not exist.', 'unknown-class', null],
+        ['booleanAnd.leftAlwaysTrue', 'Left side of && is always true.', 'redundant-condition', null],
+        ['logicalOr.rightAlwaysFalse', 'Right side of or is always false.', 'redundant-condition', null],
+        // A range is not a generic type.
+        ['argument.type', 'Parameter #1 $page of function f expects int<1, 5>, int<0, 9> given.', 'value-range-mismatch', 'int<0, 9>'],
+        ['argument.type', 'Parameter #1 $page of function f expects int<1, max>, int given.', 'value-range-mismatch', 'int'],
+        ['argument.type', 'Parameter #1 $page of function f expects int<1, max>, 0 given.', 'value-range-mismatch', '0'],
+        ['argument.type', 'Parameter #1 $rate of function f expects float<0.0, 1.5>, float<0.0, 9.5> given.', 'value-range-mismatch', 'float<0.0, 9.5>'],
+        ['argument.type', 'Parameter #1 $page of function f expects int<1, 5>, string given.', 'same-rule-same-symbol', 'string'],
+        ['argument.type', 'Parameter #1 $page of function f expects int<1, 5>, float<0.0, 1.5> given.', 'same-rule-same-symbol', 'float<0.0, 1.5>'],
+        ['argument.type', "Parameter #1 \$page of function f expects int<1, 5>, '3' given.", 'same-rule-same-symbol', "'3'"],
+        ['argument.type', "Parameter #1 \$status of function f expects int<1, 5>|'HTTP 200 OK', 'HTTP 500 OK' given.", 'same-rule-same-symbol', "'HTTP 500 OK'"],
+        ['argument.type', "Parameter #1 \$type of function f expects 'int<1, 5>', 'int<0, 9>' given.", 'same-rule-same-symbol', "'int<0, 9>'"],
+        ['argument.type', "Parameter #1 \$sort of function f expects list<'asc'>, list<'desc'> given.", 'generic-template-drift', "list<'desc'>"],
+        ['argument.type', "Parameter #1 \$text of function f expects 'it\\'s int<1, 5>', 'it\\'s int<0, 9>' given.", 'same-rule-same-symbol', "'it\\'s int<0, 9>'"],
+        ['argument.type', "Parameter #1 \$row of function f expects array{'don\\'t', int<1, 5>, 'x'}, array{'don\\'t', 0, 'x'} given.", 'value-range-mismatch', "array{'don\\'t', 0, 'x'}"],
+        // PHPStan escapes string values, but not the keys of a shape.
+        ['argument.type', "Parameter #1 \$c of function f expects array{'App\\': string, 'Tests\\': string}, array{'App\\': mixed, 'Tests\\': 'tests/'} given.", 'untyped-mixed-value', "array{'App\\': mixed, 'Tests\\': 'tests/'}"],
+        ['argument.type', "Parameter #1 \$c of function f expects array{'App\\': string, 'Tests\\'?: string}, array{'App\\': 'it\\'s', 'Tests\\': null} given.", 'array-shape-drift', "array{'App\\': 'it\\'s', 'Tests\\': null}"],
+        ['return.type', "Method P::r() should return array{'App\\': 'src/', n: int<1, 5>} but returns array{'App\\': 'src/', n: 0}.", 'value-range-mismatch', "array{'App\\': 'src/', n: 0}"],
+        ['binaryOp.invalid', 'Binary operation "*" between array{\'mixed\\\': \'mixed\'} and 2 results in an error.', 'same-rule-same-symbol', null],
+        ['argument.type', "Parameter #1 \$page of function f expects 'Hello, world'|int<1, 5>, 0 given.", 'value-range-mismatch', '0'],
+        ['argument.type', "Parameter #1 \$page of function f expects 'it\\'s (a'|int<1, 5>, 0|'it\\'s (a' given.", 'value-range-mismatch', "0|'it\\'s (a'"],
+        ['argument.type', "Parameter #1 \$page of function f expects int<1, 5>|'last page', 0|'last page' given.", 'value-range-mismatch', "0|'last page'"],
+        ['argument.type', 'Parameter #1 $page of function f expects int<1, 5>, int<0, 9>|null given.', 'nullable-propagation', 'int<0, 9>|null'],
+        ['return.type', 'Function f() should return array<int<0, max>, int> but returns array<string, int>.', 'generic-template-drift', 'array<string, int>'],
+        ['return.type', 'Function f() should return array{a: int, ...} but returns array{a: string, ...}.', 'array-shape-drift', 'array{a: string, ...}'],
+        // The identifier group names a kind that does not fit.
+        ['empty.notAllowed', 'Construct empty() is not allowed. Use more strict comparison.', 'same-rule-same-symbol', null],
+        ['missingType.checkedException', "Function f() throws checked exception RuntimeException but it's missing from the PHPDoc @throws tag.", 'same-rule-same-symbol', null],
+        // The types in the message belong to the ignored error.
+        ['ignore.unmatched', 'Ignored error pattern #should return int but returns null# in path /a.php was not matched in reported errors.', 'stale-ignore-noise', null],
+        ['ignore.count', 'Ignored error pattern #should return int but returns null# (return.type) in path /a.php is expected to occur 1 time, but occurred 2 times.', 'ignore-count-mismatch', null],
+        [null, 'Ignored error pattern #should return int but returns null# is expected to occur 1 time, but occurred 2 times.', 'ignore-count-mismatch', null],
+        [null, 'Internal error: boom while analysing file /project/src/Example.php', 'phpstan-internal-error', null],
+        [null, 'Child process error (exit code 255): Allowed memory size exhausted', 'phpstan-internal-error', null],
         // The method name says "null", the types do not.
         ['return.type', 'Method App\Assert::allNullOrString() should return int but returns string.', 'same-rule-same-symbol', 'string'],
         ['argument.type', "Parameter #1 \$mode of function fopen expects string, 'a|null'|int given.", 'same-rule-same-symbol', "'a|null'|int"],
@@ -84,12 +122,12 @@ final class IssueClassificationTest
     /**
      * @return array{kind: string, representativeIssues: non-empty-list<array{symbolContext: array{className: ?string, methodName: ?string, propertyName: ?string, functionName: ?string, inferredType: ?string}}>}
      */
-    private static function cluster(string $identifier, string $message): array
+    private static function cluster(?string $identifier, string $message): array
     {
         $json = (new AgentErrorFormatter(['agentFormat' => ['outputMode' => 'json']]))->formatPhpstanJsonExport([
             'totals' => ['errors' => 0, 'file_errors' => 1],
             'files' => ['/project/src/Example.php' => ['errors' => 1, 'messages' => [
-                ['message' => $message, 'line' => 3, 'ignorable' => true, 'identifier' => $identifier],
+                ['message' => $message, 'line' => 3, 'ignorable' => true, ...($identifier !== null ? ['identifier' => $identifier] : [])],
             ]]],
             'errors' => [],
         ]);

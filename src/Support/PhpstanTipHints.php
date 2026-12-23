@@ -8,9 +8,15 @@ final class PhpstanTipHints
 {
     public const PHPDOC_TYPE_ORIGIN_FRAGMENT = 'because the type is coming from a phpdoc';
 
+    /** From "If foo() is impure, add @phpstan-impure PHPDoc tag above its declaration." */
+    public const RETURNED_VALUE_ORIGIN_FRAGMENT = '@phpstan-impure';
+
+    /** Console styles such as <fg=cyan>...</> or <info>...</info>, but not types such as array<int, string> or list<Error>. */
+    private const CONSOLE_TAGS = '~</?(?:fg|bg|options|href)=[^<>]+>|</(?:info|comment|question|error)?>|(?<!\w)<(?:info|comment|question|error)>~i';
+
     public static function stripFormatting(string $value): string
     {
-        $plain = preg_replace('/<[^>]+>/', '', $value);
+        $plain = preg_replace(self::CONSOLE_TAGS, '', $value);
         if (!is_string($plain)) {
             return $value;
         }

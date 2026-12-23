@@ -13,10 +13,12 @@ final class AnalysisResult
     /**
      * @param list<object> $fileSpecificErrors
      * @param list<object|string> $notFileSpecificErrors
+     * @param list<object> $fixableIgnoredErrors
      */
     public function __construct(
         private array $fileSpecificErrors,
         private array $notFileSpecificErrors = [],
+        private array $fixableIgnoredErrors = [],
     ) {
     }
 
@@ -34,6 +36,14 @@ final class AnalysisResult
     public function getNotFileSpecificErrors(): array
     {
         return $this->notFileSpecificErrors;
+    }
+
+    /**
+     * @return list<object>
+     */
+    public function getFixableIgnoredErrors(): array
+    {
+        return $this->fixableIgnoredErrors;
     }
 
     public function hasErrors(): bool

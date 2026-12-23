@@ -18,9 +18,12 @@ use Voku\PhpstanAgentFormat\Support\TypeStrings;
 final class IssueClassifier
 {
     private const MEMBER_GROUPS = ['method', 'staticMethod', 'property', 'staticProperty', 'classConstant'];
-    private const CLASS_GROUPS = ['class', 'interface', 'trait', 'enum'];
+    private const CLASS_GROUPS = ['class', 'interface', 'trait', 'enum', 'attribute'];
     private const CONSTANT_RESULT_GROUPS = ['nullCoalesce', 'isset', 'empty'];
-    private const CONSTANT_RESULT_NAMES = ['alwaysTrue', 'alwaysFalse', 'alreadyNarrowedType', 'impossibleType', 'impossibleHaystackValue', 'neverNull'];
+    private const CONSTANT_RESULT_NAMES = ['alreadyNarrowedType', 'impossibleType', 'impossibleHaystackValue', 'neverNull'];
+
+    /** The group of these says something else than the rule: a policy of strict-rules and a missing @throws tag. */
+    private const MISLEADING_GROUPS = ['empty.notAllowed', 'missingType.checkedException'];
 
     /** Declaration-vs-declaration conflicts: the types are both declared, no value is flowing. */
     private const DECLARATION_NAMES = ['phpDocType', 'nativeType', 'childParameterType', 'childReturnType'];
@@ -36,10 +39,16 @@ final class IssueClassifier
 
         return match (true) {
             $identifier === 'phpstan.parse' => IssueKind::SYNTAX_ERROR,
-            $name === 'notFound' && in_array($group, self::CLASS_GROUPS, true) => IssueKind::UNKNOWN_CLASS,
-            $group === 'missingType' => IssueKind::MISSING_TYPE,
+            $identifier === 'phpstan.internal', $identifier === null && self::isCrash($message) => IssueKind::INTERNAL_ERROR,
+            $identifier === 'phpstan.reflection', $name === 'notFound' && in_array($group, self::CLASS_GROUPS, true) => IssueKind::UNKNOWN_CLASS,
             $this->isStaleIgnore($group, $name, $message) => IssueKind::STALE_IGNORE,
-            in_array($group, self::CONSTANT_RESULT_GROUPS, true), in_array($name, self::CONSTANT_RESULT_NAMES, true) => IssueKind::REDUNDANT_CONDITION,
+            $this->isIgnoreCount($identifier, $message) => IssueKind::IGNORE_COUNT,
+            in_array($identifier, self::MISLEADING_GROUPS, true) => IssueKind::OTHER,
+            $group === 'missingType' => IssueKind::MISSING_TYPE,
+            in_array($group, self::CONSTANT_RESULT_GROUPS, true),
+            in_array($name, self::CONSTANT_RESULT_NAMES, true),
+            // Also "leftAlwaysTrue" and "rightAlwaysFalse" of boolean operators.
+            preg_match('/always(?:True|False)$/i', $name) === 1 => IssueKind::REDUNDANT_CONDITION,
             default => $this->classifyByTypes($group, $name, $message, $expectedType, $inferredType),
         };
     }
@@ -48,8 +57,12 @@ final class IssueClassifier
     {
         return match ($kind) {
             IssueKind::SYNTAX_ERROR => new FixHint(
-                rootCauseSummary: 'PHP cannot parse this file, so nothing else in it was analysed.',
+                rootCauseSummary: 'PHP cannot parse this file. PHPStan hides all other errors until it can.',
                 repairStrategySummary: 'Fix the syntax first and re-run PHPStan before touching anything else.',
+            ),
+            IssueKind::INTERNAL_ERROR => new FixHint(
+                rootCauseSummary: 'PHPStan or one of its extensions crashed. All other errors are hidden.',
+                repairStrategySummary: 'Do not change application code for this. Re-run with -v for the stack trace and report the crash, or raise --memory-limit if the message mentions memory.',
             ),
             IssueKind::UNKNOWN_CLASS => new FixHint(
                 rootCauseSummary: 'PHPStan cannot find this class, so code that uses it is effectively unchecked.',
@@ -66,6 +79,10 @@ final class IssueClassifier
             IssueKind::MISSING_TYPE => new FixHint(
                 rootCauseSummary: 'A symbol is missing an explicit type declaration.',
                 repairStrategySummary: 'Add the precise native or PHPDoc type (including iterable value types) derived from real usage, not a bare mixed or array.',
+            ),
+            IssueKind::VALUE_RANGE => new FixHint(
+                rootCauseSummary: 'The value can be outside the declared range.',
+                repairStrategySummary: 'Validate or clamp the value before it is used, or correct the declared range.',
             ),
             IssueKind::GENERIC_DRIFT => new FixHint(
                 rootCauseSummary: 'Generic or template arguments drifted from the declared contract.',
@@ -91,6 +108,10 @@ final class IssueClassifier
                 rootCauseSummary: 'An ignore rule no longer matches any reported error.',
                 repairStrategySummary: 'Delete the stale ignore comment, ignoreErrors entry or baseline entry.',
             ),
+            IssueKind::IGNORE_COUNT => new FixHint(
+                rootCauseSummary: 'An ignored error occurs more or less often than its ignoreErrors or baseline entry says.',
+                repairStrategySummary: 'If it occurs more often, fix the new errors instead of raising the count. If it occurs less often, lower the count.',
+            ),
             default => new FixHint(
                 rootCauseSummary: 'No specific root-cause category for this rule.',
                 repairStrategySummary: 'Follow the PHPStan message and the documentation of the rule identifier.',
@@ -115,6 +136,7 @@ final class IssueClassifier
         return match (true) {
             $group === 'offsetAccess' => IssueKind::INVALID_OFFSET,
             $this->isUndefinedMember($group, $name, $message) => IssueKind::UNDEFINED_MEMBER,
+            $expectedType !== null && $inferredType !== null && TypeStrings::differOnlyInRange($expectedType, $inferredType) => IssueKind::VALUE_RANGE,
             $expectedType !== null && $inferredType !== null && TypeStrings::hasShape($expectedType) => IssueKind::SHAPE_DRIFT,
             $group === 'generics', str_contains(strtolower($name), 'templatetype') => IssueKind::GENERIC_DRIFT,
             $expectedType !== null
@@ -124,6 +146,28 @@ final class IssueClassifier
                 && TypeStrings::isGeneric($inferredType) => IssueKind::GENERIC_DRIFT,
             default => IssueKind::OTHER,
         };
+    }
+
+    /**
+     * PHPStan reports some crashes as plain text without an identifier.
+     */
+    public static function isCrash(string $message): bool
+    {
+        return preg_match('/^(?:Internal error: |Child process |Some parallel worker jobs have not finished)/', $message) === 1;
+    }
+
+    /**
+     * These messages quote the ignored error, so its types and symbols do not belong to the reported problem.
+     */
+    public static function quotesIgnoredError(?string $identifier, string $message): bool
+    {
+        return str_starts_with($identifier ?? '', 'ignore.') || preg_match('/^Ignored error(?: pattern)? /', $message) === 1;
+    }
+
+    private function isIgnoreCount(?string $identifier, string $message): bool
+    {
+        return $identifier === 'ignore.count'
+            || ($identifier === null && preg_match('/^Ignored error pattern .+ is expected to occur \d+ times?, but occurred /s', $message) === 1);
     }
 
     private function isStaleIgnore(string $group, string $name, string $message): bool

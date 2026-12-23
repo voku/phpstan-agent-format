@@ -24,7 +24,8 @@ use Voku\PhpstanAgentFormat\Support\Utf8;
  * @phpstan-type LeanRoot array{
  *     tool: string,
  *     phpstanVersion: string,
- *     summary: array{totalIssues: int, clusters: int, suppressedDuplicates: int, tokenStats: array{estimatedTokens: int, tokenBudget: int, wasReduced: bool}, omittedClusters?: int, omittedIssues?: int, omittedFiles?: int},
+ *     summary: array{totalIssues: int, clusters: int, suppressedDuplicates: int, tokenStats: array{estimatedTokens: int, tokenBudget: int, wasReduced: bool}, omittedClusters?: int, omittedIssues?: int, omittedFiles?: int, incomplete?: true, fixableIssues?: int, fixableIgnoredIssues?: int},
+ *     identifierDocs?: string,
  *     repairGuide?: list<array{kind: string, rootCauseSummary: string, repairStrategySummary: string}>,
  *     clusters: list<LeanCluster>,
  *     omittedFiles?: list<array{file: string, issues: int}>,
@@ -59,6 +60,10 @@ final readonly class LeanReport
             'summary' => $summary,
         ];
 
+        if (isset($full['identifierDocs'])) {
+            $root['identifierDocs'] = $full['identifierDocs'];
+        }
+
         $guide = $this->repairGuide($presentation->clusters);
         if ($guide !== []) {
             $root['repairGuide'] = $guide;
@@ -66,11 +71,14 @@ final readonly class LeanReport
 
         $root['clusters'] = $clusters;
 
-        if (isset($full['omittedFiles'], $full['nextStep'])) {
+        if (isset($full['omittedFiles'])) {
             $root['omittedFiles'] = array_map(
                 fn (array $entry): array => ['file' => $this->projectPath->relative($entry['file']), 'issues' => $entry['issues']],
                 $full['omittedFiles'],
             );
+        }
+
+        if (isset($full['nextStep'])) {
             $root['nextStep'] = $full['nextStep'];
         }
 

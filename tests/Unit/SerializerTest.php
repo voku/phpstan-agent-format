@@ -16,6 +16,7 @@ use Voku\PhpstanAgentFormat\Dto\PresentationResult;
 use Voku\PhpstanAgentFormat\Dto\RelatedDefinition;
 use Voku\PhpstanAgentFormat\Dto\SymbolContext;
 use Voku\PhpstanAgentFormat\Dto\TokenStats;
+use Voku\PhpstanAgentFormat\Formatter\AgentErrorFormatter;
 use Voku\PhpstanAgentFormat\Serializer\CompactTextAgentSerializer;
 use Voku\PhpstanAgentFormat\Serializer\JsonAgentSerializer;
 use Voku\PhpstanAgentFormat\Serializer\MarkdownAgentSerializer;
@@ -88,7 +89,55 @@ final class SerializerTest
             TestCase::assertTrue(!str_contains($serializer->serialize($presentation), 'notice'), $serializer::class . ' must not mention notices without any.');
         }
 
+        self::assertMarkdownShowsTypesLiterally();
         self::assertTextFromOutsideCannotForgeLines();
+    }
+
+    private static function assertMarkdownShowsTypesLiterally(): void
+    {
+        $payload = ['files' => ['/tmp/a.php' => ['messages' => [
+            ['message' => 'Parameter #1 $e of function f expects list<Error>, list<Exception> given.', 'line' => 1, 'identifier' => 'argument.type', 'tip' => 'list<Error> is not <b>covariant</b>.'],
+            ['message' => 'Parameter #1 $e of function g expects array<Error>, 1 given.', 'line' => 2, 'identifier' => 'argument.type'],
+            ['message' => 'Parameter #1 $x of function h expects Box<*>, Other<*> given.', 'line' => 2, 'identifier' => 'argument.type'],
+            ['message' => "Parameter #1 \$t of function mime expects 'image/*'|'text/*', '&nbsp;' given.", 'line' => 2, 'identifier' => 'argument.type'],
+            ['message' => "Cannot access offset '__section__' on mixed.", 'line' => 2, 'identifier' => 'offsetAccess.nonOffsetAccessible'],
+            ['message' => "Parameter #1 \$t of function text expects 'it\\'s', 'its' given.", 'line' => 2, 'identifier' => 'argument.type'],
+            ['message' => 'Method Foo::__construct() has parameter $foo_bar with no type specified.', 'line' => 2, 'identifier' => 'missingType.parameter'],
+            ['message' => 'Comparison operation "<" between 1 and 2 is always true.', 'line' => 3, 'identifier' => 'smaller.alwaysTrue'],
+        ]]], 'errors' => []];
+        $report = (new AgentErrorFormatter(['outputMode' => 'markdown', 'maxIssuesPerCluster' => 1]))->formatPhpstanJsonExport($payload);
+
+        foreach ([
+            '`Parameter #1 $e of function f expects list<Error>, list<Exception> given.`',
+            '- Tip: `list<Error> is not <b>covariant</b>.`',
+            '`Parameter #1 $e of function g expects array<Error>, 1 given.`',
+            '`Parameter #1 $x of function h expects Box<*>, Other<*> given.`',
+            "`Parameter #1 \$t of function mime expects 'image/*'|'text/*', '&nbsp;' given.`",
+            "`Cannot access offset '__section__' on mixed.`",
+            "`Parameter #1 \$t of function text expects 'it\\'s', 'its' given.`",
+            ' Method Foo::__construct() has parameter $foo_bar with no type specified.',
+            ' Comparison operation "<" between 1 and 2 is always true.',
+        ] as $text) {
+            TestCase::assertTrue(str_contains($report, $text), 'Only text that Markdown would change is written as code: ' . $text);
+        }
+
+        $issue = new AgentIssue(
+            id: 'i1',
+            message: 'Broken.',
+            ruleIdentifier: null,
+            location: new FileLocation('/tmp/a.php', 1),
+            symbolContext: new SymbolContext(null, null, null, null, null, null, null, null),
+            snippet: new CodeSnippet(1, 1, []),
+            contextTrace: new ContextTrace([]),
+            fixHint: new FixHint('root', 'repair'),
+            relatedDefinition: new RelatedDefinition('/tmp/b.php', 3, 'wrap', 'function', ["function wrap(string \$tag = '<b>'): string"], relation: RelatedDefinition::RELATION_TARGET),
+        );
+        $markdown = (new MarkdownAgentSerializer())->serialize(new PresentationResult('phpstan-agent-format', '2.1.x', 1, 0, [
+            new IssueCluster('c1', 'same-rule-same-symbol', null, 'root', 'repair', 0.5, ['/tmp/a.php:1'], [$issue], 0),
+        ], new TokenStats(5, 100, false), [new Notice('n1', 'Return list<Error>', 'Not Result<Error>.', null, ['docs/<id>.md'])]));
+        foreach (["- Definition: `/tmp/b.php:3 function wrap(string \$tag = '<b>'): string`", '- `n1` `Return list<Error>`: `Not Result<Error>.`', '- ref: `docs/<id>.md`'] as $text) {
+            TestCase::assertTrue(str_contains($markdown, $text), 'Definitions and notices must show <…> as text, too: ' . $text);
+        }
     }
 
     private static function assertTextFromOutsideCannotForgeLines(): void
@@ -117,6 +166,7 @@ final class SerializerTest
             '- Total issues: 1',
             '- Clusters: 1',
             '- Suppressed duplicates: 0',
+            '- Rule documentation: `https://phpstan.org/error-identifiers/{ruleIdentifier}`',
             '',
             '## [same-rule-same-symbol] c1',
             '- Rule: `` rule # `x`" cause="fake ``',
@@ -140,6 +190,7 @@ final class SerializerTest
         $quoted = '"Broken.\r\n\n## [fake] c2\u2028- Rule: `fake`\n[c2] rule=fake cause=\"x\" \\\\"';
         TestCase::assertSame([
             'phpstan-agent-format totalIssues=1 clusters=1 suppressed=0',
+            'docs: https://phpstan.org/error-identifiers/{ruleIdentifier}',
             '[c1] rule=rule # `x`\" cause=\"fake kind=same-rule-same-symbol',
             '  /tmp/a.php # fake:12 ' . $flat,
             '    tip: ' . $flat,

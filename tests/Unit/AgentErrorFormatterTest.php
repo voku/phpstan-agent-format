@@ -7,6 +7,7 @@ namespace Voku\PhpstanAgentFormat\Tests\Unit;
 use HelgeSverre\Toon\Toon;
 use PHPStan\Command\AnalysisResult;
 use PHPStan\Command\Output;
+use stdClass;
 use Voku\PhpstanAgentFormat\Formatter\AgentErrorFormatter;
 use Voku\PhpstanAgentFormat\Tests\Support\TestCase;
 
@@ -20,6 +21,9 @@ final class AgentErrorFormatterTest
         self::assertEveryTextFromOutsideIsRedacted();
         self::assertCutClustersAreCounted();
         self::assertTipsKeepTheirCharacters();
+        self::assertIncompleteResultsAreMarked();
+        self::assertFixableIssuesAreCounted();
+        self::assertTheDocumentationIsNamedWhereNoHintIsGiven();
     }
 
     private static function assertCleanRunsReturnZeroExitCode(): void
@@ -407,6 +411,69 @@ PHP);
                 ['files' => ['/tmp/tip.php' => ['messages' => [['message' => 'A plain message.', 'line' => 1, 'tip' => $tip]]]], 'errors' => []],
             );
             TestCase::assertTrue(str_contains($report, json_encode('PHPStan tip: ' . $expected, JSON_THROW_ON_ERROR)), sprintf('The report must contain the tip: %s', $tip));
+        }
+    }
+
+    private static function assertIncompleteResultsAreMarked(): void
+    {
+        $crash = ['files' => [], 'errors' => ['Internal error: boom while analysing file /tmp/a.php']];
+        $ordinary = ['files' => ['/tmp/a.php' => ['messages' => [['message' => 'Undefined variable: $a', 'line' => 1, 'identifier' => 'variable.undefined']]]], 'errors' => []];
+        $step = 'PHPStan stopped early and hides all other errors';
+
+        foreach (['json' => '"incomplete": true', 'toon' => 'incomplete: true', 'ndjson' => '"incomplete":true', 'markdown' => '- ' . $step, 'compact' => ' incomplete=true'] as $outputMode => $mark) {
+            $formatter = new AgentErrorFormatter(['outputMode' => $outputMode]);
+            $report = $formatter->formatPhpstanJsonExport($crash);
+            TestCase::assertTrue(str_contains($report, $mark), $outputMode . ' must mark an incomplete result.');
+            TestCase::assertTrue(str_contains($report, $step), $outputMode . ' must say what to do about it.');
+            TestCase::assertTrue(!str_contains($report, 'omitted'), $outputMode . ' did not omit anything itself.');
+
+            $complete = $formatter->formatPhpstanJsonExport($ordinary);
+            TestCase::assertTrue(stripos($complete, 'incomplete') === false && !str_contains($complete, 'nextStep'), $outputMode . ' must not call a complete result incomplete.');
+        }
+    }
+
+    private static function assertFixableIssuesAreCounted(): void
+    {
+        $messages = [['message' => 'Undefined variable: $a', 'line' => 1, 'identifier' => 'variable.undefined']];
+        foreach (range(1, 5) as $line) {
+            $messages[] = ['message' => "Casting to int something that's already int.", 'line' => $line, 'identifier' => 'cast.useless', 'fixable' => true];
+        }
+        $payload = ['files' => ['/tmp/a.php' => ['messages' => $messages]], 'errors' => []];
+
+        foreach (['json' => '"fixableIssues": 5', 'toon' => 'fixableIssues: 5', 'ndjson' => '"fixableIssues":5', 'markdown' => '--fix`: 5', 'compact' => ' fixable=5'] as $outputMode => $count) {
+            foreach ([12000, 1] as $tokenBudget) {
+                $report = (new AgentErrorFormatter(['outputMode' => $outputMode, 'tokenBudget' => $tokenBudget]))->formatPhpstanJsonExport($payload);
+                TestCase::assertTrue(str_contains($report, $count), $outputMode . ' must count all fixable issues, also the ones it does not show.');
+            }
+
+            $output = new Output();
+            $exitCode = (new AgentErrorFormatter(['outputMode' => $outputMode]))->formatErrors(new AnalysisResult([], [], [new stdClass(), new stdClass()]), $output);
+            $ignored = str_replace(['fixableIssues', '--fix`', 'fixable=', '5'], ['fixableIgnoredIssues', '--fix-ignored`', 'fixableIgnored=', '2'], $count);
+            TestCase::assertSame(0, $exitCode, 'Ignored errors do not fail a run.');
+            TestCase::assertTrue(str_contains($output->buffer, $ignored), $outputMode . ' must count fixable ignored errors on a green run, too.');
+            TestCase::assertTrue(!str_contains($output->buffer, $outputMode === 'markdown' ? '--fix`' : 'fixableIssues'), 'Ignored errors are not reported issues.');
+        }
+
+        $syntaxErrors = array_map(
+            static fn (int $line): array => ['message' => 'Syntax error, unexpected T_STRING on line ' . $line, 'line' => $line, 'identifier' => 'phpstan.parse', 'ignorable' => false],
+            [1, 2],
+        );
+        $payload = ['files' => ['/tmp/a.php' => ['messages' => [...$syntaxErrors, ...$messages]]], 'errors' => []];
+        foreach (['json' => '"ignorable": false', 'ndjson' => '"ignorable":false'] as $outputMode => $mark) {
+            $report = (new AgentErrorFormatter(['outputMode' => $outputMode, 'maxIssuesPerCluster' => 1]))->formatPhpstanJsonExport($payload);
+            TestCase::assertSame(2, substr_count($report, $mark), $outputMode . ' must mark both issues that cannot be ignored, also the one without context.');
+        }
+    }
+
+    private static function assertTheDocumentationIsNamedWhereNoHintIsGiven(): void
+    {
+        $docs = 'https://phpstan.org/error-identifiers/{ruleIdentifier}';
+        foreach (['json', 'toon', 'ndjson', 'markdown', 'compact'] as $outputMode) {
+            foreach (['variable.undefined' => 1, 'class.notFound' => 0, '' => 0] as $identifier => $expected) {
+                $message = ['message' => 'Something is wrong.', 'line' => 1] + ($identifier !== '' ? ['identifier' => $identifier] : []);
+                $report = (new AgentErrorFormatter(['outputMode' => $outputMode]))->formatPhpstanJsonExport(['files' => ['/tmp/a.php' => ['messages' => [$message]]], 'errors' => []]);
+                TestCase::assertSame($expected, substr_count($report, $docs), sprintf('%s names the documentation once if "%s" has no hint.', $outputMode, $identifier));
+            }
         }
     }
 }

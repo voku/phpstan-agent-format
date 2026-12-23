@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Voku\PhpstanAgentFormat\Ingestion;
 
 use InvalidArgumentException;
+use JsonException;
 use Voku\PhpstanAgentFormat\Support\MetadataNormalizer;
 
 final class PhpstanJsonExportIngestor
@@ -15,9 +16,7 @@ final class PhpstanJsonExportIngestor
      */
     public function ingest(array|string $payload): array
     {
-        $decoded = is_string($payload)
-            ? json_decode($this->normalizeJsonPayload($payload), true, 512, JSON_THROW_ON_ERROR)
-            : $payload;
+        $decoded = is_string($payload) ? $this->decode($payload) : $payload;
 
         if (!is_array($decoded)) {
             throw new InvalidArgumentException('PHPStan JSON export must decode to an object-like array.');
@@ -64,6 +63,7 @@ final class PhpstanJsonExportIngestor
                         nodeType: $nodeType,
                         traitFilePath: $traitFilePath,
                         fixable: ($message['fixable'] ?? null) === true,
+                        ignorable: ($message['ignorable'] ?? null) !== false,
                     );
                 }
             }
@@ -83,6 +83,43 @@ final class PhpstanJsonExportIngestor
             'fileSpecificErrors' => $fileSpecificErrors,
             'notFileSpecificErrors' => $notFileSpecificErrors,
         ];
+    }
+
+    private function decode(string $payload): mixed
+    {
+        $json = $this->normalizeJsonPayload($payload);
+
+        try {
+            return json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+        } catch (JsonException $exception) {
+            // A capture with stderr can end with warnings or, with -v, "Elapsed time: ...".
+            return json_decode($this->firstJsonObject($json), true) ?? throw $exception;
+        }
+    }
+
+    /**
+     * Everything up to the brace that closes the first one, or an empty string.
+     */
+    private function firstJsonObject(string $text): string
+    {
+        $depth = 0;
+        $inString = false;
+        $length = strlen($text);
+        for ($i = strcspn($text, '{}"'); $i < $length; $i += 1 + strcspn($text, $inString ? '"\\' : '{}"', $i + 1)) {
+            if ($text[$i] === '\\') {
+                // the next character is escaped
+                ++$i;
+            } elseif ($text[$i] === '"') {
+                $inString = !$inString;
+            } else {
+                $depth += $text[$i] === '{' ? 1 : -1;
+                if ($depth === 0) {
+                    return substr($text, 0, $i + 1);
+                }
+            }
+        }
+
+        return '';
     }
 
     private function normalizeJsonPayload(string $payload): string

@@ -1,13 +1,14 @@
 tool: phpstan-agent-format
-phpstanVersion: 2.3.7
+phpstanVersion: 2.4.1
 summary:
   totalIssues: 17
   clusters: 8
   suppressedDuplicates: 1
   tokenStats:
-    estimatedTokens: 2370
+    estimatedTokens: 2393
     tokenBudget: 12000
     wasReduced: false
+identifierDocs: "https://phpstan.org/error-identifiers/{ruleIdentifier}"
 repairGuide[4]{kind,rootCauseSummary,repairStrategySummary}:
   unknown-class,"PHPStan cannot find this class, so code that uses it is effectively unchecked.","Fix the name or import. If the class exists, make it discoverable (dependency, autoload, scanFiles/scanDirectories). Re-run before fixing dependent errors."
   untyped-mixed-value,A value of type mixed has no usable type at its source.,"Type the source once (parameter, property, return type or PHPDoc) or validate the value where it enters the code. Do not cast or add @var at each use."

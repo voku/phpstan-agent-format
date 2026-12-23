@@ -25,6 +25,15 @@ final readonly class MarkdownAgentSerializer implements AgentSerializerInterface
             sprintf('- Clusters: %d', count($root['clusters'])),
             sprintf('- Suppressed duplicates: %d', $root['summary']['suppressedDuplicates']),
         ];
+        if ($presentation->fixableIssues > 0) {
+            $lines[] = sprintf('- Fixable by `phpstan analyse --fix`: %d', $presentation->fixableIssues);
+        }
+        if ($presentation->fixableIgnoredIssues > 0) {
+            $lines[] = sprintf('- Ignored, fixable by `phpstan analyse --fix-ignored`: %d', $presentation->fixableIgnoredIssues);
+        }
+        if (isset($root['identifierDocs'])) {
+            $lines[] = sprintf('- Rule documentation: %s', self::code($root['identifierDocs']));
+        }
         if (isset($root['nextStep'])) {
             $lines[] = sprintf('- %s', $root['nextStep']);
         }
@@ -60,14 +69,14 @@ final readonly class MarkdownAgentSerializer implements AgentSerializerInterface
                         default => '',
                     },
                     isset($issue['rule']) ? '(' . self::code($issue['rule']) . ') ' : '',
-                    $issue['message'],
+                    self::literal($issue['message']),
                     isset($issue['fixable']) ? ' [fixable]' : '',
                 );
                 if (isset($issue['tip'])) {
-                    $lines[] = '    - Tip: ' . $issue['tip'];
+                    $lines[] = '    - Tip: ' . self::literal($issue['tip']);
                 }
                 if (isset($issue['definition'])) {
-                    $lines[] = '    - Definition: ' . $issue['definition'];
+                    $lines[] = '    - Definition: ' . self::literal($issue['definition']);
                 }
                 if (isset($issue['snippet'])) {
                     $lines = [...$lines, ...$this->codeBlock($issue['snippet']['startLine'], $issue['snippet']['lines'])];
@@ -79,7 +88,7 @@ final readonly class MarkdownAgentSerializer implements AgentSerializerInterface
                     '  - %s %s%s',
                     self::code(isset($issue['line']) ? 'line ' . $issue['line'] : (string) ($issue['location'] ?? '')),
                     isset($issue['rule']) && $issue['rule'] !== ($cluster['ruleIdentifier'] ?? null) ? '(' . self::code((string) $issue['rule']) . ') ' : '',
-                    $issue['message'],
+                    self::literal((string) $issue['message']),
                 );
             }
 
@@ -103,9 +112,9 @@ final readonly class MarkdownAgentSerializer implements AgentSerializerInterface
             $lines[] = PresentationResult::NOTICES_ADVISORY;
             $lines[] = '';
             foreach ($root['notices'] as $notice) {
-                $lines[] = sprintf('- %s %s: %s', self::code($notice['subject'] ?? $notice['id']), $notice['title'], $notice['message']);
+                $lines[] = sprintf('- %s %s: %s', self::code($notice['subject'] ?? $notice['id']), self::literal($notice['title']), self::literal($notice['message']));
                 foreach ($notice['refs'] as $ref) {
-                    $lines[] = sprintf('  - ref: %s', $ref);
+                    $lines[] = sprintf('  - ref: %s', self::literal($ref));
                 }
             }
             $lines[] = '';
@@ -113,6 +122,15 @@ final readonly class MarkdownAgentSerializer implements AgentSerializerInterface
 
         // Every entry is one line. A line break inside a text from outside would start a heading or a list item of its own.
         return implode("\n", array_map(SingleLine::flattenCode(...), $lines)) . "\n";
+    }
+
+    /**
+     * Keeps text that rendered Markdown would change: `list<Error>` is an HTML tag, `image/*` and `__DIR__` are emphasis,
+     * and `&nbsp;` and `\'` are escapes. Other text stays as it is.
+     */
+    private static function literal(string $text): string
+    {
+        return preg_match('~<[a-z/!?]|\*|\w_\b|&#?\w+;|\\\\[[:punct:]]|\]\(~i', $text) === 1 ? self::code($text) : $text;
     }
 
     private static function code(string $text): string

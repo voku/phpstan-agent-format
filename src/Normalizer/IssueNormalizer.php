@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Voku\PhpstanAgentFormat\Normalizer;
 
 use PHPStan\Command\AnalysisResult;
-use ReflectionMethod;
 use Voku\PhpstanAgentFormat\Classification\IssueClassifier;
 use Voku\PhpstanAgentFormat\Config\AgentFormatConfig;
 use Voku\PhpstanAgentFormat\Context\ContextExtractor;
@@ -15,6 +14,7 @@ use Voku\PhpstanAgentFormat\Dto\AgentIssue;
 use Voku\PhpstanAgentFormat\Dto\FileLocation;
 use Voku\PhpstanAgentFormat\Dto\SymbolContext;
 use Voku\PhpstanAgentFormat\Support\MetadataNormalizer;
+use Voku\PhpstanAgentFormat\Support\OptionalGetter;
 use Voku\PhpstanAgentFormat\Support\PhpstanTipHints;
 use Voku\PhpstanAgentFormat\Support\TypeStrings;
 
@@ -97,7 +97,6 @@ final readonly class IssueNormalizer
                     $value = $redactor->redact($value);
                 }
             });
-            $fixable = $this->getBool($error, 'isFixable');
 
             $location = new FileLocation($sourcePath, $line);
             $nodeLocation = $nodeLine !== null && $nodeLine !== $line ? new FileLocation($sourcePath, max(1, $nodeLine)) : null;
@@ -115,7 +114,8 @@ final readonly class IssueNormalizer
                 contextTrace: $this->traceBuilder->build($location, $symbolContext, $ruleIdentifier, $kind, $nodeLocation, $nodeType, $traitUserFile, $tip),
                 fixHint: $this->classifier->hint($kind),
                 secondaryLocations: $nodeLocation !== null ? [$nodeLocation] : [],
-                fixable: $fixable,
+                fixable: OptionalGetter::call($error, 'isFixable') === true,
+                ignorable: OptionalGetter::call($error, 'canBeIgnored') !== false,
                 exposeDocblock: $this->config?->includeDocblock === true,
                 exposeRelatedDefinition: $this->config?->includeRelatedDefinition === true,
                 tip: $tip !== null ? PhpstanTipHints::plainText($tip) : null,
@@ -151,10 +151,39 @@ final readonly class IssueNormalizer
     }
 
     /**
+     * True when PHPStan stopped early. It then passes on nothing but the errors that stopped it.
+     *
+     * @param list<object> $fileSpecificErrors
+     * @param list<object|string> $notFileSpecificErrors
+     */
+    public function isIncomplete(array $fileSpecificErrors, array $notFileSpecificErrors): bool
+    {
+        foreach ($fileSpecificErrors as $error) {
+            if (OptionalGetter::call($error, 'hasNonIgnorableException') === true) {
+                return true;
+            }
+        }
+
+        foreach ($notFileSpecificErrors as $error) {
+            $message = is_string($error) ? $error : $this->getString($error, 'getMessage', '');
+            // An ignoreErrors entry that names no error is reported before any file is analysed.
+            if (IssueClassifier::isCrash($message) || preg_match('/^Ignored error .+ is missing a message or an identifier\.$/s', $message) === 1) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * @param array<array-key, mixed> $metadata
      */
     private function extractSymbolContext(string $message, ?string $ruleIdentifier, ?string $tip = null, array $metadata = []): SymbolContext
     {
+        if (IssueClassifier::quotesIgnoredError($ruleIdentifier, $message)) {
+            $message = '';
+        }
+
         [$class, $property] = $this->extractPropertyContext($message);
         $method = $this->extractMethodName($message);
         $function = $this->extractFunctionName($message);
@@ -382,10 +411,11 @@ final readonly class IssueNormalizer
         $braceDepth = 0;
         $bracketDepth = 0;
         $parenthesisDepth = 0;
+        $structure = TypeStrings::maskLiterals($candidate);
         $length = strlen($candidate);
 
         for ($i = 0; $i < $length; ++$i) {
-            $character = $candidate[$i];
+            $character = $structure[$i];
 
             switch ($character) {
                 case '<':
@@ -441,7 +471,7 @@ final readonly class IssueNormalizer
 
         return match (true) {
             str_contains($normalizedTip, PhpstanTipHints::PHPDOC_TYPE_ORIGIN_FRAGMENT) => 'phpdoc',
-            str_contains($normalizedTip, 'remembering and forgetting returned values') => 'returned-value',
+            str_contains($normalizedTip, PhpstanTipHints::RETURNED_VALUE_ORIGIN_FRAGMENT) => 'returned-value',
             default => null,
         };
     }
@@ -465,23 +495,6 @@ final readonly class IssueNormalizer
         $value = $callable();
 
         return is_string($value) && $value !== '' ? $value : $default;
-    }
-
-    private function getBool(object $object, string $method): bool
-    {
-        if (!method_exists($object, $method)) {
-            return false;
-        }
-
-        // __call() can make an inaccessible declared method appear callable.
-        // Only an explicitly public upstream method can prove fixability.
-        if (!(new ReflectionMethod($object, $method))->isPublic()) {
-            return false;
-        }
-
-        $callable = [$object, $method];
-
-        return is_callable($callable) && $callable() === true;
     }
 
     private function getInt(object $object, string $method, int $default): int

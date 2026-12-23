@@ -3,6 +3,7 @@
 - Total issues: 17
 - Clusters: 8
 - Suppressed duplicates: 1
+- Rule documentation: `https://phpstan.org/error-identifiers/{ruleIdentifier}`
 
 ## Repair guide
 - unknown-class: PHPStan cannot find this class, so code that uses it is effectively unchecked. Fix the name or import. If the class exists, make it discoverable (dependency, autoload, scanFiles/scanDirectories). Re-run before fixing dependent errors.
@@ -38,7 +39,7 @@
     19:     }
     20:
     ```
-  - `line 18` (`binaryOp.invalid`) Binary operation "*" between mixed and mixed results in an error.
+  - `line 18` (`binaryOp.invalid`) `Binary operation "*" between mixed and mixed results in an error.`
   - `line 18` (`offsetAccess.nonOffsetAccessible`) Cannot access offset 'price' on mixed.
   - `line 18` (`offsetAccess.nonOffsetAccessible`) Cannot access offset 'quantity' on mixed.
 

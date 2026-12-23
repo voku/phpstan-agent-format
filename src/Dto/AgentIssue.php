@@ -26,6 +26,7 @@ final readonly class AgentIssue
         public bool $fixable = false,
         public ?string $tip = null,
         public ?EnclosingScope $scope = null,
+        public bool $ignorable = true,
     ) {
     }
 
@@ -52,6 +53,7 @@ final readonly class AgentIssue
      *     tip?: string,
      *     scope?: array{symbol:string,startLine:int,endLine:int},
      *     fixable?: bool,
+     *     ignorable?: false,
      *     docblock?: ?string,
      *     relatedDefinition?: array{file:string,line:int,endLine:int|null,symbol:string,kind:string,snippet:list<string>,attributes:list<string>,relation:string}|null
      * }
@@ -88,6 +90,10 @@ final readonly class AgentIssue
             $result['fixable'] = true;
         }
 
+        if (!$this->ignorable) {
+            $result['ignorable'] = false;
+        }
+
         if ($this->exposeDocblock) {
             $result['docblock'] = $this->docblock;
         }
@@ -99,7 +105,7 @@ final readonly class AgentIssue
     }
 
     /**
-     * @return array{message: string, ruleIdentifier: ?string, location: array{file: string, line: int}, tip?: string, fixable?: bool}
+     * @return array{message: string, ruleIdentifier: ?string, location: array{file: string, line: int}, tip?: string, fixable?: bool, ignorable?: false}
      */
     public function toBriefArray(): array
     {
@@ -115,6 +121,10 @@ final readonly class AgentIssue
 
         if ($this->fixable) {
             $result['fixable'] = true;
+        }
+
+        if (!$this->ignorable) {
+            $result['ignorable'] = false;
         }
 
         return $result;
@@ -165,6 +175,7 @@ final readonly class AgentIssue
             fixable: $this->fixable,
             tip: $this->tip,
             scope: $this->scope,
+            ignorable: $this->ignorable,
         );
     }
 }

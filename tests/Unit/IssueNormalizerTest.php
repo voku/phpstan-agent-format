@@ -290,7 +290,7 @@ final class IssueNormalizerTest
 
             public function getTip(): string
             {
-                return 'See: remembering and forgetting returned values.';
+                return 'If App\User::getName() is impure, add <fg=cyan>@phpstan-impure</> PHPDoc tag above its declaration. Learn more: <fg=cyan>https://phpstan.org/blog/remembering-and-forgetting-returned-values</>';
             }
         };
         $nonFileSpecificError = new class () {
