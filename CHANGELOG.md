@@ -7,7 +7,16 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-23
+
 The report is reworked around one question: what does an agent need to fix the cause of these errors? Programs that read JSON or NDJSON keep their fields. The layout of TOON, markdown and compact text changes.
+
+Check these points when you update from 0.4:
+
+- Scripts that parse TOON, markdown or compact text have to follow the new layout.
+- Stored `clusterId` values no longer match, and some errors have another `kind`.
+- An invalid regex in `redactPatterns` now stops PHPStan with a configuration error.
+- `AgentErrorFormatter` and `AgentSerializerInterface` stay the same for PHP code. Constructors and methods of the classes behind them changed, for example `RelatedDefinitionExtractor::extract()`.
 
 ### Added
 
