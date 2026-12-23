@@ -13,6 +13,7 @@ use Voku\PhpstanAgentFormat\Dto\IssueCluster;
 use Voku\PhpstanAgentFormat\Dto\ListedIssue;
 use Voku\PhpstanAgentFormat\Dto\Notice;
 use Voku\PhpstanAgentFormat\Dto\PresentationResult;
+use Voku\PhpstanAgentFormat\Dto\RelatedDefinition;
 use Voku\PhpstanAgentFormat\Dto\TokenStats;
 use Voku\PhpstanAgentFormat\Serializer\JsonAgentSerializer;
 use Voku\PhpstanAgentFormat\Serializer\NdjsonAgentSerializer;
@@ -25,7 +26,7 @@ use Voku\PhpstanAgentFormat\Serializer\SerializerFactory;
  * with full context on the next run. Whatever is dropped completely is moved to the omitted issues, never lost.
  *
  * In the formats for agents, every message is worth more than the code around a few of them. If the clusters cannot show
- * all messages, the report lists every issue once by file instead.
+ * all messages, or if they are longer than agents read at once, the report lists every issue once by file instead.
  */
 final readonly class TokenBudgetReducer
 {
@@ -35,6 +36,12 @@ final readonly class TokenBudgetReducer
     private const BYTES_PER_TOKEN_LIST = 3.9;
 
     private const MINIMAL_ADDITIONAL_ISSUES = 5;
+
+    /**
+     * Agents often read only the end of the output, mostly with `| tail -80`, and run PHPStan again if the start is missing.
+     * The rest is for the lines that PHPStan itself prints.
+     */
+    private const MAX_LINES_AT_ONCE = 75;
 
     private AgentSerializerInterface $serializer;
     private bool $isForPrograms;
@@ -55,7 +62,7 @@ final readonly class TokenBudgetReducer
         );
 
         $budget = $this->budget($presentation);
-        $needsList = !$this->isForPrograms && $this->hidesMessages($presentation);
+        $needsList = !$this->isForPrograms && ($this->hidesMessages($presentation) || ($presentation->clusters !== [] && !$this->isReadAtOnce($presentation)));
         if (!$needsList && $this->bytes($presentation) <= $budget) {
             return $this->finish($presentation, false);
         }
@@ -84,6 +91,14 @@ final readonly class TokenBudgetReducer
             || array_filter($presentation->clusters, static fn (IssueCluster $cluster): bool => $cluster->additionalIssuesOmitted > 0) !== [];
     }
 
+    private function isReadAtOnce(PresentationResult $presentation): bool
+    {
+        // Notices are advisory, so they do not decide how the issues are shown.
+        $report = $this->serializer->serialize($presentation->withNotices([], $presentation->tokenStats));
+
+        return substr_count(rtrim($report), "\n") < self::MAX_LINES_AT_ONCE;
+    }
+
     /**
      * Every issue once by file. What does not fit is omitted from the end, but at least one issue always stays.
      */
@@ -92,6 +107,12 @@ final readonly class TokenBudgetReducer
         $issues = $this->sortByFile([...$presentation->clusters, ...$presentation->omittedClusters]);
         $list = $presentation->withListedIssues($issues, []);
         $budget = $this->budget($list);
+
+        $withDeclarations = $presentation->withListedIssues($issues, [], $this->declarations($presentation->clusters));
+        if ($this->bytes($withDeclarations) <= $budget && $this->isReadAtOnce($withDeclarations)) {
+            return $withDeclarations;
+        }
+
         $list = $this->reduceNotices($list, $budget);
 
         $fits = 1;
@@ -110,6 +131,28 @@ final readonly class TokenBudgetReducer
         }
 
         return $list->withListedIssues(array_slice($issues, 0, $fits), array_slice($issues, $fits));
+    }
+
+    /**
+     * What an agent would otherwise have to search for: the declarations of the called or accessed symbols, each once.
+     *
+     * @param list<IssueCluster> $clusters
+     * @return list<RelatedDefinition>
+     */
+    private function declarations(array $clusters): array
+    {
+        $declarations = [];
+        foreach ($clusters as $cluster) {
+            foreach ($cluster->representativeIssues as $issue) {
+                $declaration = $issue->relatedDefinition;
+                if ($declaration?->relation === RelatedDefinition::RELATION_TARGET && !$declaration->surrounds($issue->location)) {
+                    $declarations[$declaration->file . ':' . $declaration->line] ??= $declaration;
+                }
+            }
+        }
+        ksort($declarations, SORT_NATURAL);
+
+        return array_values($declarations);
     }
 
     /**

@@ -44,18 +44,20 @@ final class TestCase
     }
 
     /**
+     * @param list<string> $paths instead of the ones in the configuration
      * @return array{0: string, 1: int}
      */
-    public static function runPhpstan(string $root, string $configPath, string $errorFormat, bool $withStderr = true): array
+    public static function runPhpstan(string $root, string $configPath, string $errorFormat, bool $withStderr = true, array $paths = []): array
     {
         $outputLines = [];
         $exitCode = 0;
 
         exec(sprintf(
-            '%s analyse --configuration %s --error-format=%s --no-progress %s',
+            '%s analyse --configuration %s --error-format=%s --no-progress %s %s',
             self::phpstanCommand($root),
             escapeshellarg($configPath),
             escapeshellarg($errorFormat),
+            implode(' ', array_map(escapeshellarg(...), $paths)),
             $withStderr ? '2>&1' : '2>/dev/null',
         ), $outputLines, $exitCode);
 

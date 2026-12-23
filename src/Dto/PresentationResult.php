@@ -21,6 +21,7 @@ final readonly class PresentationResult
      * @param list<IssueCluster> $omittedClusters clusters left out because of maxClusters or tokenBudget
      * @param list<ListedIssue> $listedIssues every issue in short, instead of clusters: see withListedIssues()
      * @param list<ListedIssue> $omittedListedIssues what is left out of $listedIssues because of tokenBudget
+     * @param list<RelatedDefinition> $declarations of the symbols that $listedIssues are about
      * @param bool $incomplete PHPStan stopped early and passed on nothing but the errors that stopped it
      * @param int $fixableIssues issues that `phpstan analyse --fix` can repair, shown or not
      * @param int $fixableIgnoredIssues ignored errors that `phpstan analyse --fix-ignored` can repair; not part of $totalIssues
@@ -40,6 +41,7 @@ final readonly class PresentationResult
         public int $fixableIgnoredIssues = 0,
         public array $listedIssues = [],
         public array $omittedListedIssues = [],
+        public array $declarations = [],
     ) {
     }
 
@@ -274,10 +276,11 @@ final readonly class PresentationResult
      *
      * @param list<ListedIssue> $listedIssues
      * @param list<ListedIssue> $omittedListedIssues
+     * @param list<RelatedDefinition> $declarations
      */
-    public function withListedIssues(array $listedIssues, array $omittedListedIssues): self
+    public function withListedIssues(array $listedIssues, array $omittedListedIssues, array $declarations = []): self
     {
-        return $this->copy([], 0, $this->tokenStats, $this->notices, $this->suppressedNotices, [], $listedIssues, $omittedListedIssues);
+        return $this->copy([], 0, $this->tokenStats, $this->notices, $this->suppressedNotices, [], $listedIssues, $omittedListedIssues, $declarations);
     }
 
     /**
@@ -286,8 +289,9 @@ final readonly class PresentationResult
      * @param list<IssueCluster> $omittedClusters
      * @param ?list<ListedIssue> $listedIssues
      * @param ?list<ListedIssue> $omittedListedIssues
+     * @param ?list<RelatedDefinition> $declarations
      */
-    private function copy(array $clusters, int $suppressedDuplicates, TokenStats $tokenStats, array $notices, int $suppressedNotices, array $omittedClusters, ?array $listedIssues = null, ?array $omittedListedIssues = null): self
+    private function copy(array $clusters, int $suppressedDuplicates, TokenStats $tokenStats, array $notices, int $suppressedNotices, array $omittedClusters, ?array $listedIssues = null, ?array $omittedListedIssues = null, ?array $declarations = null): self
     {
         return new self(
             tool: $this->tool,
@@ -304,6 +308,7 @@ final readonly class PresentationResult
             fixableIgnoredIssues: $this->fixableIgnoredIssues,
             listedIssues: $listedIssues ?? $this->listedIssues,
             omittedListedIssues: $omittedListedIssues ?? $this->omittedListedIssues,
+            declarations: $declarations ?? $this->declarations,
         );
     }
 }

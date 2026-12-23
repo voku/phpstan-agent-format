@@ -102,7 +102,7 @@ final class IssueClassifier
             ),
             IssueKind::REDUNDANT_CONDITION => new FixHint(
                 rootCauseSummary: 'PHPStan proves that this check always has the same result.',
-                repairStrategySummary: 'Remove the dead check or branch. If it guards real runtime input, correct the declared type that makes it look certain.',
+                repairStrategySummary: 'Remove the dead check or branch. If it guards real runtime input, correct the declared type that makes it look certain. In a trait or a class that others extend, code that PHPStan does not see can need the check: then keep it and say so.',
             ),
             IssueKind::STALE_IGNORE => new FixHint(
                 rootCauseSummary: 'An ignore rule no longer matches any reported error.',
