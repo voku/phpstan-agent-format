@@ -7,13 +7,21 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-23
+
+Reports in TOON, markdown and compact text are now short enough for agents to read them at once. JSON and NDJSON keep their format.
+
+Check this point when you update from 0.6:
+
+- Scripts that parse TOON, markdown or compact text get the list by file for much smaller reports than before. In TOON, the report then has `files` and no `clusters`, and it can have `declarations`.
+
 ### Added
 
 - TOON, markdown and compact text show the declarations of the methods, functions and classes that the messages are about below the list by file, as long as the report stays within 60 lines.
 
 ### Changed
 
-- TOON, markdown and compact text list every issue by file if the report would have more than 60 lines. Before, the limits were only `maxClusters` and `tokenBudget`, so 12 errors could take 120 lines. In test runs, agents read only the last 80 lines or so and ran PHPStan a second time for the rest. Shorter reports still show the code. JSON and NDJSON keep their format.
+- TOON, markdown and compact text list every issue by file if the report would have more than 60 lines. Before, the limits were only `maxClusters` and `tokenBudget`, so 12 errors could take 120 lines. In test runs, agents read only the last 80 lines or so and ran PHPStan a second time for the rest. Shorter reports still show the code.
 - The hint for checks that are always true says to keep a check in a trait or a class that others extend if code that PHPStan does not see can need it.
 
 ## [0.6.0] - 2026-12-23
