@@ -7,6 +7,15 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Added
+
+- Omitted issues are listed by rule and line. Each entry of `omittedFiles` has `rules`: in JSON and NDJSON a list with `ruleIdentifier`, `issues` and `lines`, in TOON, markdown and compact text one short string such as `argument.type:12,40`. Before, an entry had only the number of issues, so an agent had to run PHPStan again to learn anything about them.
+
+### Changed
+
+- `nextStep` asks for one new run of the whole project. Before, it also suggested to analyse single files, and agents then ran PHPStan file by file.
+- Compact text prints one line per omitted file.
+
 ## [0.5.1] - 2026-12-23
 
 Update from 0.5.0 if you reformat stored PHPStan JSON exports: 0.5.0 can report 0 issues for a text that contains more than one export.

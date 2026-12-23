@@ -53,7 +53,7 @@ Paste this into your coding agent's system prompt or context:
 > Fix the cause, not each line: `affectedFiles` and `additionalIssues` list everything the same fix should cover.
 > Make the **smallest safe code change**. Do not add ignores, casts or `@var` to silence an error.
 > Re-run PHPStan and confirm that the cluster disappears before moving on.
-> If the report has a `nextStep`, it is incomplete: fix what is shown, then re-run for the rest.
+> If the report has a `nextStep`, it is incomplete: fix what is shown and what is clear from `omittedFiles`, then re-run for the whole project. Do not run PHPStan once per file only to read the rest.
 > The code is clean only if there is a report with `totalIssues: 0` and the exit code is `0`. No report is never a success: PHPStan stopped before it could write one, for example because of an invalid config, a missing path, the memory limit or a timeout. Read the exit code and stderr, solve that and re-run.
 > If `summary` has `fixableIssues` and you are allowed to edit files, repeat the PHPStan command of this report with `--fix`, same config and same paths. Then review the diff and run the report again.
 
@@ -238,7 +238,7 @@ vendor/bin/phpstan analyse --error-format=agent
 | Option | Default | Description |
 |---|---|---|
 | `outputMode` | `toon` | Serializer: `toon`, `json`, `ndjson`, `markdown`, `compact` |
-| `maxClusters` | `30` | Maximum number of issue clusters in the report. The rest is reported as omitted, with file names and counts |
+| `maxClusters` | `30` | Maximum number of issue clusters in the report. The rest is listed by file, with rules and lines |
 | `maxIssuesPerCluster` | `3` | Issues with full context per cluster. Up to 20 further messages are listed without context, the rest by line number |
 | `snippetLinesBefore` | `2` | Source context lines before the reported line |
 | `snippetLinesAfter` | `3` | Source context lines after the reported line |
@@ -340,9 +340,9 @@ Tokens (`o200k_base`) for four Composer packages at level `max`, and for the sma
 |---|---:|---:|---:|---:|---:|---:|
 | `tests/Fixture/Shop` | 17 | 757 | 936 | 1,982 | 1,097 | 17 |
 | `helgesverre/toon` | 17 | 1,144 | 1,398 | 3,015 | 1,648 | 17 |
-| `voku/simple-cache` | 86 | 4,118 | 4,518 | 6,914 | 3,370 | 66 |
-| `voku/simple-php-code-parser` | 121 | 7,912 | 7,043 | 10,162 | 6,044 | 100 |
-| `webmozart/assert` | 408 | 24,731 | 21,717 | 10,013 | 7,672 | 382 |
+| `voku/simple-cache` | 86 | 4,118 | 4,518 | 7,047 | 3,502 | 66 |
+| `voku/simple-php-code-parser` | 121 | 7,912 | 7,043 | 10,107 | 6,204 | 100 |
+| `webmozart/assert` | 408 | 24,731 | 21,717 | 10,201 | 7,865 | 382 |
 
 So for a few errors this is **not** the smallest output. TOON costs more than `raw` because it contains the code and the declarations that the agent would otherwise open file by file. Use `compact` if you only want the grouping and the hints. With many errors the budget keeps the report small.
 
@@ -413,7 +413,7 @@ The sample uses short class names to stay readable. Optional fields appear only 
 | `additionalIssues`, `additionalIssuesOmitted` | Further messages without context, and how many more there are |
 | `suppressedDuplicateCount` | Issues that only repeat a printed message |
 | `line`, `rule`, `tip`, `fixable` | Per issue: the line in the same file as the issue above, a rule that differs from the cluster, the PHPStan tip, the auto-fix evidence |
-| `summary.omittedIssues`, `omittedFiles`, `nextStep` | The report is incomplete: how many issues are missing, where they are and what to do |
+| `summary.omittedIssues`, `omittedFiles`, `nextStep` | The report is incomplete: how many issues are missing, where they are and what to do. `omittedFiles` has up to 20 files with their rules and lines, for example `src/Mailer.php,5,"argument.type:12,40 return.type(3):7,9"`. A number in parentheses is the number of issues of the rule, if not each of them has a line of its own in the list |
 | `summary.incomplete` | PHPStan stopped early, for example because of a syntax error or a crash, and hides all other errors. `nextStep` is set, too |
 | `summary.fixableIssues`, `summary.fixableIgnoredIssues` | How many issues PHPStan can fix itself, see [auto-fix metadata](#phpstan-23-auto-fix-metadata) |
 | `identifierDocs` | Where PHPStan documents a rule identifier, if a cluster has no repair hint. Rules of other packages may have no page there |
@@ -513,7 +513,7 @@ When the serialized report exceeds `tokenBudget`, detail is removed from the lea
 1. Shrink snippets to the reported line, drop docblocks and secondary locations
 2. Keep one issue with its line of code per cluster and up to five further messages
 3. Shorten, then drop, architecture notices
-4. Omit whole clusters from the end and list them in `omittedFiles`
+4. Omit whole clusters from the end and list their rules and lines in `omittedFiles`
 
 At least one cluster always stays, even if it exceeds the budget on its own. Tokens are estimated from the size of the output with the lowest bytes-per-token ratio measured on real reports, so the real number is usually lower than `estimatedTokens`.
 
