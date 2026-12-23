@@ -22,9 +22,13 @@ final readonly class MarkdownAgentSerializer implements AgentSerializerInterface
             '# PHPStan Agent Repair Envelope',
             '',
             sprintf('- Total issues: %d', $presentation->totalIssues),
-            sprintf('- Clusters: %d', count($root['clusters'])),
-            sprintf('- Suppressed duplicates: %d', $root['summary']['suppressedDuplicates']),
         ];
+        if (isset($root['files'])) {
+            $lines[] = sprintf('- Files: %d', count($root['files']));
+        } else {
+            $lines[] = sprintf('- Clusters: %d', count($root['clusters'] ?? []));
+            $lines[] = sprintf('- Suppressed duplicates: %d', $root['summary']['suppressedDuplicates'] ?? 0);
+        }
         if ($presentation->fixableIssues > 0) {
             $lines[] = sprintf('- Fixable by `phpstan analyse --fix`: %d', $presentation->fixableIssues);
         }
@@ -34,6 +38,9 @@ final readonly class MarkdownAgentSerializer implements AgentSerializerInterface
         if (isset($root['identifierDocs'])) {
             $lines[] = sprintf('- Rule documentation: %s', self::code($root['identifierDocs']));
         }
+        if (isset($root['note'])) {
+            $lines[] = sprintf('- %s', $root['note']);
+        }
         if (isset($root['nextStep'])) {
             $lines[] = sprintf('- %s', $root['nextStep']);
         }
@@ -42,12 +49,25 @@ final readonly class MarkdownAgentSerializer implements AgentSerializerInterface
         if (isset($root['repairGuide'])) {
             $lines[] = '## Repair guide';
             foreach ($root['repairGuide'] as $guide) {
-                $lines[] = sprintf('- %s: %s %s', $guide['kind'], $guide['rootCauseSummary'], $guide['repairStrategySummary']);
+                $lines[] = sprintf('- %s: %s %s', $guide['rules'] ?? $guide['kind'], $guide['rootCauseSummary'], $guide['repairStrategySummary']);
             }
             $lines[] = '';
         }
 
-        foreach ($root['clusters'] as $cluster) {
+        foreach ($root['files'] ?? [] as $file => $issues) {
+            $lines[] = '## ' . self::code($file);
+            foreach ($issues as $issue) {
+                $lines[] = sprintf(
+                    '- %s%s%s',
+                    $issue['lines'] !== '' ? $issue['lines'] . ' ' : '',
+                    $issue['rule'] !== '' ? self::code($issue['rule']) . ' ' : '',
+                    self::literal($issue['message']),
+                );
+            }
+            $lines[] = '';
+        }
+
+        foreach ($root['clusters'] ?? [] as $cluster) {
             $lines[] = sprintf('## [%s] %s', $cluster['kind'], $cluster['clusterId']);
             $lines[] = sprintf('- Rule: %s', self::code($cluster['ruleIdentifier'] ?? 'n/a'));
             if (isset($cluster['issueCount'])) {
@@ -102,7 +122,7 @@ final readonly class MarkdownAgentSerializer implements AgentSerializerInterface
         if (isset($root['omittedFiles'])) {
             $lines[] = '## Not shown';
             foreach ($root['omittedFiles'] as $entry) {
-                $lines[] = sprintf('- %s: %d issues', self::code($entry['file']), $entry['issues']);
+                $lines[] = sprintf('- %s: %d issues%s', self::code($entry['file']), $entry['issues'], $entry['rules'] !== '' ? ' ' . self::code($entry['rules']) : '');
             }
             $lines[] = '';
         }

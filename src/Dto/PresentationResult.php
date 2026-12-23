@@ -19,6 +19,8 @@ final readonly class PresentationResult
      * @param list<IssueCluster> $clusters
      * @param list<Notice> $notices advisory only; never counted in totalIssues
      * @param list<IssueCluster> $omittedClusters clusters left out because of maxClusters or tokenBudget
+     * @param list<ListedIssue> $listedIssues every issue in short, instead of clusters: see withListedIssues()
+     * @param list<ListedIssue> $omittedListedIssues what is left out of $listedIssues because of tokenBudget
      * @param bool $incomplete PHPStan stopped early and passed on nothing but the errors that stopped it
      * @param int $fixableIssues issues that `phpstan analyse --fix` can repair, shown or not
      * @param int $fixableIgnoredIssues ignored errors that `phpstan analyse --fix-ignored` can repair; not part of $totalIssues
@@ -36,12 +38,15 @@ final readonly class PresentationResult
         public bool $incomplete = false,
         public int $fixableIssues = 0,
         public int $fixableIgnoredIssues = 0,
+        public array $listedIssues = [],
+        public array $omittedListedIssues = [],
     ) {
     }
 
     public function omittedIssues(): int
     {
-        return array_sum(array_map(static fn (IssueCluster $cluster): int => $cluster->issueCount(), $this->omittedClusters));
+        return array_sum(array_map(static fn (IssueCluster $cluster): int => $cluster->issueCount(), $this->omittedClusters))
+            + array_sum(array_map(static fn (ListedIssue $issue): int => count($issue->lines), $this->omittedListedIssues));
     }
 
     /**
@@ -51,17 +56,40 @@ final readonly class PresentationResult
      */
     public function omittedFiles(): array
     {
-        $files = [];
-        foreach ($this->omittedClusters as $cluster) {
-            foreach ($cluster->issuesPerFile as $file => $count) {
-                $files[$file] = ($files[$file] ?? 0) + $count;
-            }
-        }
-
+        $files = array_map(static fn (array $rules): int => array_sum(array_map(count(...), $rules)), $this->omittedLines());
         ksort($files);
         arsort($files);
 
         return $files;
+    }
+
+    /**
+     * Every line of the omitted issues by file and rule identifier ('' without one), most frequent rule first.
+     *
+     * @return array<string, array<string, non-empty-list<int>>>
+     */
+    public function omittedLines(): array
+    {
+        $omitted = array_merge(
+            $this->omittedListedIssues,
+            ...array_map(static fn (IssueCluster $cluster): array => $cluster->listedIssues, $this->omittedClusters),
+        );
+
+        $files = [];
+        foreach ($omitted as $issue) {
+            if ($issue->file !== null) {
+                foreach ($issue->lines as $line) {
+                    $files[$issue->file][$issue->ruleIdentifier ?? ''][] = $line;
+                }
+            }
+        }
+
+        return array_map(static function (array $rules): array {
+            ksort($rules);
+            uasort($rules, static fn (array $a, array $b): int => count($b) <=> count($a));
+
+            return $rules;
+        }, $files);
     }
 
     /**
@@ -76,9 +104,16 @@ final readonly class PresentationResult
 
         if ($this->omittedClusters !== []) {
             $steps[] = sprintf(
-                'Incomplete report: %d issues in %d clusters are not shown. Fix the clusters above and re-run, or analyse a single file or directory by passing its path to PHPStan.',
+                'Incomplete report: %d issues in %d clusters are not shown. Fix the clusters above, then re-run for the whole project to see the next ones.',
                 $this->omittedIssues(),
                 count($this->omittedClusters),
+            );
+        }
+
+        if ($this->omittedListedIssues !== []) {
+            $steps[] = sprintf(
+                'Incomplete report: %d issues are not shown. Their rules and lines are listed by file. Fix the issues above and what is clear from that list, then re-run for the whole project to see the rest.',
+                $this->omittedIssues(),
             );
         }
 
@@ -143,6 +178,9 @@ final readonly class PresentationResult
             $clusters[] = $cluster->toArray();
             $needsDocs = $needsDocs || ($cluster->kind === IssueKind::OTHER && $cluster->ruleIdentifier !== null);
         }
+        foreach ($this->listedIssues as $issue) {
+            $needsDocs = $needsDocs || ($issue->kind === IssueKind::OTHER && $issue->ruleIdentifier !== null);
+        }
 
         $result = [
             'tool' => $this->tool,
@@ -174,8 +212,11 @@ final readonly class PresentationResult
         }
 
         if ($this->omittedClusters !== []) {
-            $files = $this->omittedFiles();
             $result['summary']['omittedClusters'] = \count($this->omittedClusters);
+        }
+
+        if ($this->omittedIssues() > 0) {
+            $files = $this->omittedFiles();
             $result['summary']['omittedIssues'] = $this->omittedIssues();
             $result['summary']['omittedFiles'] = \count($files);
             $result['omittedFiles'] = [];
@@ -229,11 +270,24 @@ final readonly class PresentationResult
     }
 
     /**
+     * The other form of the report: every issue once, sorted by file, without code. Only for the formats that agents read.
+     *
+     * @param list<ListedIssue> $listedIssues
+     * @param list<ListedIssue> $omittedListedIssues
+     */
+    public function withListedIssues(array $listedIssues, array $omittedListedIssues): self
+    {
+        return $this->copy([], 0, $this->tokenStats, $this->notices, $this->suppressedNotices, [], $listedIssues, $omittedListedIssues);
+    }
+
+    /**
      * @param list<IssueCluster> $clusters
      * @param list<Notice> $notices
      * @param list<IssueCluster> $omittedClusters
+     * @param ?list<ListedIssue> $listedIssues
+     * @param ?list<ListedIssue> $omittedListedIssues
      */
-    private function copy(array $clusters, int $suppressedDuplicates, TokenStats $tokenStats, array $notices, int $suppressedNotices, array $omittedClusters): self
+    private function copy(array $clusters, int $suppressedDuplicates, TokenStats $tokenStats, array $notices, int $suppressedNotices, array $omittedClusters, ?array $listedIssues = null, ?array $omittedListedIssues = null): self
     {
         return new self(
             tool: $this->tool,
@@ -248,6 +302,8 @@ final readonly class PresentationResult
             incomplete: $this->incomplete,
             fixableIssues: $this->fixableIssues,
             fixableIgnoredIssues: $this->fixableIgnoredIssues,
+            listedIssues: $listedIssues ?? $this->listedIssues,
+            omittedListedIssues: $omittedListedIssues ?? $this->omittedListedIssues,
         );
     }
 }

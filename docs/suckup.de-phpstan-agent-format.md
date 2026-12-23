@@ -207,7 +207,7 @@ The bundled extension already defines defaults and a schema for `agentFormat`, s
 Useful options include:
 
 - `outputMode` — chooses the serializer, with TOON as the default and JSON/Markdown/NDJSON/compact text available for other workflows.
-- `maxClusters` — limits how many issue groups are kept in the final report; the summary counts the others.
+- `maxClusters` — limits how many issue groups are kept in the final report. With more groups, TOON, markdown and compact text list every issue by file instead; JSON and NDJSON count the others in the summary.
 - `maxIssuesPerCluster` — controls how many representative issues are shown for each cluster.
 - `snippetLinesBefore` — adds a configurable amount of source context before the reported line.
 - `snippetLinesAfter` — adds a configurable amount of source context after the reported line.

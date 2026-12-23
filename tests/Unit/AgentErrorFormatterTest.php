@@ -391,10 +391,10 @@ PHP);
             'The shown, the suppressed and the omitted issues must add up to totalIssues.',
         );
 
-        TestCase::assertTrue(str_contains($render('toon', 1), "  omittedClusters: 2\n  omittedIssues: 3\n"), 'TOON shows the cut clusters.');
         TestCase::assertTrue(str_contains(explode("\n", $render('ndjson', 1))[0], '"omittedClusters":2,"omittedIssues":3'), 'NDJSON shows the cut clusters in the summary line.');
-        TestCase::assertTrue(str_contains($render('markdown', 1), "\n- Incomplete report: 3 issues in 2 clusters are not shown."), 'Markdown shows the cut clusters.');
-        TestCase::assertTrue(str_starts_with($render('compact', 1), "phpstan-agent-format totalIssues=6 clusters=1 suppressed=2 omittedIssues=3\n"), 'Compact shows the cut clusters.');
+        TestCase::assertTrue(str_contains($render('toon', 1), "\"[3]{lines,rule,message}:\n    \"1,2,3\",a.one,Broken.\n    \"21,22\",b.two,Broken.\n    41,c.three,Broken."), 'TOON lists all issues instead of cutting clusters.');
+        TestCase::assertTrue(str_contains($render('markdown', 1), "\n- 1,2,3 `a.one` Broken.\n- 21,22 `b.two` Broken.\n- 41 `c.three` Broken.\n"), 'Markdown lists all issues instead of cutting clusters.');
+        TestCase::assertTrue(str_starts_with($render('compact', 1), "phpstan-agent-format totalIssues=6 files=1\n"), 'Compact lists all issues instead of cutting clusters.');
 
         foreach (['json', 'toon', 'ndjson', 'markdown', 'compact'] as $mode) {
             TestCase::assertTrue(!str_contains($render($mode, 3), 'omitted'), 'A report with all clusters has no such counter: ' . $mode);

@@ -22,10 +22,11 @@ final readonly class CompactTextAgentSerializer implements AgentSerializerInterf
         $root = $this->leanReport->build($presentation);
 
         $lines = [sprintf(
-            'phpstan-agent-format totalIssues=%d clusters=%d suppressed=%d%s%s%s%s',
+            'phpstan-agent-format totalIssues=%d %s%s%s%s%s',
             $presentation->totalIssues,
-            count($root['clusters']),
-            $root['summary']['suppressedDuplicates'],
+            isset($root['files'])
+                ? sprintf('files=%d', count($root['files']))
+                : sprintf('clusters=%d suppressed=%d', count($root['clusters'] ?? []), $root['summary']['suppressedDuplicates'] ?? 0),
             isset($root['omittedFiles']) ? sprintf(' omittedIssues=%d', $presentation->omittedIssues()) : '',
             $presentation->incomplete ? ' incomplete=true' : '',
             $presentation->fixableIssues > 0 ? sprintf(' fixable=%d', $presentation->fixableIssues) : '',
@@ -36,11 +37,22 @@ final readonly class CompactTextAgentSerializer implements AgentSerializerInterf
             $lines[] = 'docs: ' . $root['identifierDocs'];
         }
 
-        foreach ($root['repairGuide'] ?? [] as $guide) {
-            $lines[] = sprintf('fix %s: %s', $guide['kind'], $guide['repairStrategySummary']);
+        if (isset($root['note'])) {
+            $lines[] = $root['note'];
         }
 
-        foreach ($root['clusters'] as $cluster) {
+        foreach ($root['repairGuide'] ?? [] as $guide) {
+            $lines[] = sprintf('fix %s: %s', $guide['rules'] ?? $guide['kind'], $guide['repairStrategySummary']);
+        }
+
+        foreach ($root['files'] ?? [] as $file => $issues) {
+            $lines[] = $file . ':';
+            foreach ($issues as $issue) {
+                $lines[] = '  ' . ltrim(sprintf('%s %s %s', $issue['lines'], self::word($issue['rule'] !== '' ? $issue['rule'] : 'n/a'), $issue['message']));
+            }
+        }
+
+        foreach ($root['clusters'] ?? [] as $cluster) {
             $lines[] = sprintf(
                 '[%s] rule=%s kind=%s%s%s',
                 $cluster['clusterId'],
@@ -79,7 +91,10 @@ final readonly class CompactTextAgentSerializer implements AgentSerializerInterf
         }
 
         if (isset($root['omittedFiles'])) {
-            $lines[] = 'omitted: ' . implode(' ', array_map(static fn (array $entry): string => sprintf('%s(%d)', $entry['file'], $entry['issues']), $root['omittedFiles']));
+            $lines[] = 'omitted:';
+            foreach ($root['omittedFiles'] as $entry) {
+                $lines[] = rtrim(sprintf('  %s(%d) %s', $entry['file'], $entry['issues'], self::word($entry['rules'])));
+            }
         }
 
         if (isset($root['nextStep'])) {

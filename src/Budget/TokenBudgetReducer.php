@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Voku\PhpstanAgentFormat\Budget;
 
+use Voku\PhpstanAgentFormat\Classification\IssueKind;
 use Voku\PhpstanAgentFormat\Config\AgentFormatConfig;
 use Voku\PhpstanAgentFormat\Contract\AgentSerializerInterface;
 use Voku\PhpstanAgentFormat\Dto\AgentIssue;
 use Voku\PhpstanAgentFormat\Dto\CodeSnippet;
 use Voku\PhpstanAgentFormat\Dto\IssueCluster;
+use Voku\PhpstanAgentFormat\Dto\ListedIssue;
 use Voku\PhpstanAgentFormat\Dto\Notice;
 use Voku\PhpstanAgentFormat\Dto\PresentationResult;
 use Voku\PhpstanAgentFormat\Dto\TokenStats;
@@ -20,50 +22,125 @@ use Voku\PhpstanAgentFormat\Serializer\SerializerFactory;
  * Makes the serialized report fit into tokenBudget.
  *
  * Clusters are ordered by importance, so detail is removed from the end: an agent works from the top and gets the rest
- * with full context on the next run. Whatever is dropped completely is moved to the omitted clusters, never lost.
+ * with full context on the next run. Whatever is dropped completely is moved to the omitted issues, never lost.
+ *
+ * In the formats for agents, every message is worth more than the code around a few of them. If the clusters cannot show
+ * all messages, the report lists every issue once by file instead.
  */
 final readonly class TokenBudgetReducer
 {
     /** The low end of what real reports measure (o200k tokenizer), so that the budget is a limit and not an average. */
     private const BYTES_PER_TOKEN = 3.2;
     private const BYTES_PER_TOKEN_JSON = 4.8;
+    private const BYTES_PER_TOKEN_LIST = 3.9;
 
     private const MINIMAL_ADDITIONAL_ISSUES = 5;
 
     private AgentSerializerInterface $serializer;
-    private float $bytesPerToken;
+    private bool $isForPrograms;
 
     public function __construct(private AgentFormatConfig $config, ?AgentSerializerInterface $serializer = null)
     {
         $this->serializer = $serializer ?? SerializerFactory::forMode($config->outputMode);
-        $this->bytesPerToken = $this->serializer instanceof JsonAgentSerializer || $this->serializer instanceof NdjsonAgentSerializer
-            ? self::BYTES_PER_TOKEN_JSON
-            : self::BYTES_PER_TOKEN;
+        $this->isForPrograms = $this->serializer instanceof JsonAgentSerializer || $this->serializer instanceof NdjsonAgentSerializer;
     }
 
     public function reduce(PresentationResult $presentation): PresentationResult
     {
-        $bytes = $this->config->tokenBudget * $this->bytesPerToken;
-        $budget = $bytes < PHP_INT_MAX ? (int) $bytes : PHP_INT_MAX;
-
         // Same digits as the final numbers, so filling them in does not change the size noticeably.
         $presentation = $presentation->withClusters(
             $presentation->clusters,
             $this->suppressedDuplicates($presentation->clusters),
             new TokenStats($this->config->tokenBudget, $this->config->tokenBudget, false),
         );
-        if ($this->bytes($presentation) <= $budget) {
+
+        $budget = $this->budget($presentation);
+        $needsList = !$this->isForPrograms && $this->hidesMessages($presentation);
+        if (!$needsList && $this->bytes($presentation) <= $budget) {
             return $this->finish($presentation, false);
         }
 
-        foreach ([$this->focus(...), $this->minimize(...)] as $reduction) {
-            $presentation = $this->reduceFromTheEnd($presentation, $budget, $reduction);
+        if ($this->isForPrograms) {
+            foreach ([$this->focus(...), $this->minimize(...)] as $reduction) {
+                $presentation = $this->reduceFromTheEnd($presentation, $budget, $reduction);
+            }
+
+            return $this->finish($this->omitFromTheEnd($this->reduceNotices($presentation, $budget), $budget), true);
         }
 
-        $presentation = $this->reduceNotices($presentation, $budget);
-        $presentation = $this->omitFromTheEnd($presentation, $budget);
+        if (!$needsList) {
+            $focused = $this->reduceNotices($this->reduceFromTheEnd($presentation, $budget, $this->focus(...)), $budget);
+            if ($this->bytes($focused) <= $budget) {
+                return $this->finish($focused, true);
+            }
+        }
 
-        return $this->finish($presentation, true);
+        return $this->finish($this->listIssues($presentation), true);
+    }
+
+    private function hidesMessages(PresentationResult $presentation): bool
+    {
+        return $presentation->omittedClusters !== []
+            || array_filter($presentation->clusters, static fn (IssueCluster $cluster): bool => $cluster->additionalIssuesOmitted > 0) !== [];
+    }
+
+    /**
+     * Every issue once by file. What does not fit is omitted from the end, but at least one issue always stays.
+     */
+    private function listIssues(PresentationResult $presentation): PresentationResult
+    {
+        $issues = $this->sortByFile([...$presentation->clusters, ...$presentation->omittedClusters]);
+        $list = $presentation->withListedIssues($issues, []);
+        $budget = $this->budget($list);
+        $list = $this->reduceNotices($list, $budget);
+
+        $fits = 1;
+        $tooMany = count($issues) + 1;
+        if ($this->bytes($list) <= $budget) {
+            return $list;
+        }
+
+        while ($tooMany - $fits > 1) {
+            $middle = intdiv($fits + $tooMany, 2);
+            if ($this->bytes($list->withListedIssues(array_slice($issues, 0, $middle), array_slice($issues, $middle))) <= $budget) {
+                $fits = $middle;
+            } else {
+                $tooMany = $middle;
+            }
+        }
+
+        return $list->withListedIssues(array_slice($issues, 0, $fits), array_slice($issues, $fits));
+    }
+
+    /**
+     * Files with blocking issues first, then the ones with the most issues. In a file, the issues are in line order.
+     *
+     * @param list<IssueCluster> $clusters
+     * @return list<ListedIssue>
+     */
+    private function sortByFile(array $clusters): array
+    {
+        $files = [];
+        $order = [];
+        foreach ($clusters as $cluster) {
+            foreach ($cluster->listedIssues as $issue) {
+                $file = $issue->file ?? '';
+                $files[$file][] = $issue;
+                $isBlocking = $issue->file === null || in_array($issue->kind, IssueKind::BLOCKING, true);
+                $order[$file] = [($order[$file][0] ?? false) || $isBlocking, ($order[$file][1] ?? 0) + count($issue->lines)];
+            }
+        }
+
+        ksort($files);
+        uksort($files, static fn (string $a, string $b): int => $order[$b] <=> $order[$a]);
+
+        foreach ($files as &$issues) {
+            usort($issues, static fn (ListedIssue $a, ListedIssue $b): int =>
+                [min($a->lines), $a->ruleIdentifier, $a->message] <=> [min($b->lines), $b->ruleIdentifier, $b->message]);
+        }
+        unset($issues);
+
+        return array_merge(...array_values($files));
     }
 
     /**
@@ -165,10 +242,26 @@ final readonly class TokenBudgetReducer
     private function finish(PresentationResult $presentation, bool $wasReduced): PresentationResult
     {
         return $presentation->withClusters($presentation->clusters, $presentation->suppressedDuplicates, new TokenStats(
-            estimatedTokens: (int) ceil($this->bytes($presentation) / $this->bytesPerToken),
+            estimatedTokens: (int) ceil($this->bytes($presentation) / $this->bytesPerToken($presentation)),
             tokenBudget: $this->config->tokenBudget,
             wasReduced: $wasReduced,
         ));
+    }
+
+    private function budget(PresentationResult $presentation): int
+    {
+        $bytes = $this->config->tokenBudget * $this->bytesPerToken($presentation);
+
+        return $bytes < PHP_INT_MAX ? (int) $bytes : PHP_INT_MAX;
+    }
+
+    private function bytesPerToken(PresentationResult $presentation): float
+    {
+        if ($this->isForPrograms) {
+            return self::BYTES_PER_TOKEN_JSON;
+        }
+
+        return $presentation->listedIssues !== [] ? self::BYTES_PER_TOKEN_LIST : self::BYTES_PER_TOKEN;
     }
 
     private function bytes(PresentationResult $presentation): int

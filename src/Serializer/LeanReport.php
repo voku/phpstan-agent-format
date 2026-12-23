@@ -9,6 +9,7 @@ use Voku\PhpstanAgentFormat\Dto\AgentIssue;
 use Voku\PhpstanAgentFormat\Dto\CodeSnippet;
 use Voku\PhpstanAgentFormat\Dto\EnclosingScope;
 use Voku\PhpstanAgentFormat\Dto\IssueCluster;
+use Voku\PhpstanAgentFormat\Dto\ListedIssue;
 use Voku\PhpstanAgentFormat\Dto\PresentationResult;
 use Voku\PhpstanAgentFormat\Dto\RelatedDefinition;
 use Voku\PhpstanAgentFormat\Support\ProjectPath;
@@ -21,14 +22,18 @@ use Voku\PhpstanAgentFormat\Support\Utf8;
  *
  * @phpstan-type LeanIssue array{location?: string, line?: int, rule?: string, message: string, tip?: string, fixable?: true, definition?: string, docblock?: string, snippet?: array{startLine: int, lines: list<string>}}
  * @phpstan-type LeanCluster array{clusterId: string, kind: string, ruleIdentifier?: string, issueCount?: int, scope?: string, affectedFiles?: list<string>, representativeIssues: list<LeanIssue>, additionalIssues?: list<array<string, int|string>>, additionalIssuesOmitted?: int, suppressedDuplicateCount?: int}
+ * @phpstan-type LeanGuide array{kind: string, rules?: string, rootCauseSummary: string, repairStrategySummary: string}
+ * @phpstan-type LeanListedIssue array{lines: int|string, rule: string, message: string}
  * @phpstan-type LeanRoot array{
  *     tool: string,
  *     phpstanVersion: string,
- *     summary: array{totalIssues: int, clusters: int, suppressedDuplicates: int, tokenStats: array{estimatedTokens: int, tokenBudget: int, wasReduced: bool}, omittedClusters?: int, omittedIssues?: int, omittedFiles?: int, incomplete?: true, fixableIssues?: int, fixableIgnoredIssues?: int},
+ *     summary: array{totalIssues: int, files?: int, clusters?: int, suppressedDuplicates?: int, tokenStats: array{estimatedTokens: int, tokenBudget: int, wasReduced: bool}, omittedClusters?: int, omittedIssues?: int, omittedFiles?: int, incomplete?: true, fixableIssues?: int, fixableIgnoredIssues?: int},
  *     identifierDocs?: string,
- *     repairGuide?: list<array{kind: string, rootCauseSummary: string, repairStrategySummary: string}>,
- *     clusters: list<LeanCluster>,
- *     omittedFiles?: list<array{file: string, issues: int}>,
+ *     note?: string,
+ *     repairGuide?: list<LeanGuide>,
+ *     clusters?: list<LeanCluster>,
+ *     files?: array<string, list<LeanListedIssue>>,
+ *     omittedFiles?: list<array{file: string, issues: int, rules: string}>,
  *     nextStep?: string,
  *     noticesAdvisory?: string,
  *     notices?: list<array{id: string, title: string, message: string, subject?: string, refs: list<string>}>
@@ -36,6 +41,15 @@ use Voku\PhpstanAgentFormat\Support\Utf8;
  */
 final readonly class LeanReport
 {
+    private const NOTE_ALL_ISSUES = 'Every issue is listed, sorted by file. Runs for single files show nothing more. Fix what the list shows, then re-run for the whole project.';
+
+    private const NO_FILE = 'without a file';
+
+    /** `Method App\Shop\Cart::add() has ...` is about the class in the listed file, so `Cart::add()` is enough. */
+    private const OWN_NAMESPACE = '/^((?:Method|Property|Static property|Constant|Class constant) )(?:\w+\\\\)+(?=\w+::)/u';
+
+    private const MAX_OMITTED_RULES = 8;
+    private const MAX_OMITTED_LINES = 8;
     private const MAX_AFFECTED_FILES = 25;
     private const MAX_LINE_LENGTH = 200;
 
@@ -49,10 +63,17 @@ final readonly class LeanReport
     public function build(PresentationResult $presentation): array
     {
         $full = $presentation->toArray();
+        $isList = $presentation->listedIssues !== [];
         $clusters = array_map($this->cluster(...), $presentation->clusters);
+        $files = $this->files($presentation->listedIssues);
 
         $summary = $full['summary'];
-        $summary['suppressedDuplicates'] = array_sum(array_map(static fn (array $cluster): int => $cluster['suppressedDuplicateCount'] ?? 0, $clusters));
+        if ($isList) {
+            unset($summary['clusters'], $summary['suppressedDuplicates']);
+            $summary = ['totalIssues' => $summary['totalIssues'], 'files' => count($files)] + $summary;
+        } else {
+            $summary['suppressedDuplicates'] = array_sum(array_map(static fn (array $cluster): int => $cluster['suppressedDuplicateCount'] ?? 0, $clusters));
+        }
 
         $root = [
             'tool' => $full['tool'],
@@ -64,16 +85,29 @@ final readonly class LeanReport
             $root['identifierDocs'] = $full['identifierDocs'];
         }
 
-        $guide = $this->repairGuide($presentation->clusters);
+        if ($isList && $presentation->omittedListedIssues === [] && !$presentation->incomplete) {
+            $root['note'] = self::NOTE_ALL_ISSUES;
+        }
+
+        $guide = $isList ? $this->repairGuideByRule($presentation->listedIssues) : $this->repairGuide($presentation->clusters);
         if ($guide !== []) {
             $root['repairGuide'] = $guide;
         }
 
-        $root['clusters'] = $clusters;
+        if ($isList) {
+            $root['files'] = $files;
+        } else {
+            $root['clusters'] = $clusters;
+        }
 
         if (isset($full['omittedFiles'])) {
+            $omittedLines = $presentation->omittedLines();
             $root['omittedFiles'] = array_map(
-                fn (array $entry): array => ['file' => $this->projectPath->relative($entry['file']), 'issues' => $entry['issues']],
+                fn (array $entry): array => [
+                    'file' => $this->projectPath->relative($entry['file']),
+                    'issues' => $entry['issues'],
+                    'rules' => self::omittedRules($omittedLines[$entry['file']] ?? []),
+                ],
                 $full['omittedFiles'],
             );
         }
@@ -91,10 +125,93 @@ final readonly class LeanReport
     }
 
     /**
+     * `argument.type:12,40 return.type(15):7,9 +3 more`. A rule has a count if not each of its issues has a line of its
+     * own in the list. The end counts the issues of rules that are not listed.
+     *
+     * @param array<string, non-empty-list<int>> $rules
+     */
+    private static function omittedRules(array $rules): string
+    {
+        $parts = [];
+        foreach (array_slice($rules, 0, self::MAX_OMITTED_RULES, true) as $rule => $issues) {
+            $lines = array_values(array_unique($issues));
+            sort($lines);
+            $lines = array_slice($lines, 0, self::MAX_OMITTED_LINES);
+            $parts[] = ($rule !== '' ? $rule : 'n/a') . (count($issues) !== count($lines) ? '(' . count($issues) . ')' : '') . ':' . implode(',', $lines);
+        }
+
+        $rest = array_sum(array_map(count(...), array_slice($rules, self::MAX_OMITTED_RULES, null, true)));
+        if ($rest > 0) {
+            $parts[] = sprintf('+%d more', $rest);
+        }
+
+        return implode(' ', $parts);
+    }
+
+    /**
+     * @param list<ListedIssue> $issues sorted by file
+     * @return array<string, list<LeanListedIssue>>
+     */
+    private function files(array $issues): array
+    {
+        $files = [];
+        $knownTips = [];
+        foreach ($issues as $issue) {
+            $message = preg_replace(self::OWN_NAMESPACE, '$1', $issue->message) ?? $issue->message;
+            if ($issue->tip !== null && !isset($knownTips[$issue->tip])) {
+                $knownTips[$issue->tip] = true;
+                $message .= ' Tip: ' . $issue->tip;
+            }
+            if ($issue->fixable) {
+                $message .= ' [fixable]';
+            }
+
+            $lines = $issue->file !== null ? $issue->distinctLines() : [];
+            $files[$issue->file !== null ? $this->projectPath->relative($issue->file) : self::NO_FILE][] = [
+                'lines' => count($lines) === 1 ? $lines[0] : implode(',', $lines),
+                'rule' => $issue->ruleIdentifier ?? '',
+                'message' => $message,
+            ];
+        }
+
+        return $files;
+    }
+
+    /**
+     * The hints with the rules they are for, because a list by file has no kinds.
+     *
+     * @param list<ListedIssue> $issues
+     * @return list<LeanGuide>
+     */
+    private function repairGuideByRule(array $issues): array
+    {
+        $guide = [];
+        $rules = [];
+        foreach ($issues as $issue) {
+            if ($issue->kind !== IssueKind::OTHER && $issue->ruleIdentifier !== null) {
+                $rules[$issue->kind][$issue->ruleIdentifier] = true;
+                $guide[$issue->kind] ??= $issue->fixHint;
+            }
+        }
+
+        $result = [];
+        foreach ($guide as $kind => $hint) {
+            $result[] = [
+                'kind' => $kind,
+                'rules' => implode(' ', array_keys($rules[$kind])),
+                'rootCauseSummary' => $hint->rootCauseSummary,
+                'repairStrategySummary' => $hint->repairStrategySummary,
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
      * Each hint once, instead of once per cluster and once per issue.
      *
      * @param list<IssueCluster> $clusters
-     * @return list<array{kind: string, rootCauseSummary: string, repairStrategySummary: string}>
+     * @return list<LeanGuide>
      */
     private function repairGuide(array $clusters): array
     {
