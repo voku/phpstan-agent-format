@@ -7,6 +7,15 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-23
+
+Reports with many errors now show every message instead of the code around some of them. Reports with few errors, JSON and NDJSON stay as they are, apart from the text of `nextStep`.
+
+Check these points when you update from 0.5:
+
+- Scripts that parse TOON, markdown or compact text have to expect a list by file instead of clusters: in TOON, the report then has `files` and no `clusters`.
+- PHP code that reads `IssueCluster::$issuesPerFile` has to use `IssueCluster::$listedIssues`.
+
 ### Added
 
 - TOON, markdown and compact text list every issue by file if there are more clusters than `maxClusters`, or if the clusters cannot show every message within `tokenBudget`. Each message appears once per file, with its rule and all of its lines. Before, the report had the code of some errors and only the number of the others. JSON and NDJSON keep their format.
@@ -16,6 +25,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 - `nextStep` asks for one new run of the whole project. Before, it also suggested to analyse single files.
 - Compact text prints one line per omitted file.
+- `IssueCluster::$listedIssues` replaces `IssueCluster::$issuesPerFile`. It has every message of the cluster with its file, rule and lines.
+- The README no longer promises token-efficient repair loops. In test runs with many errors, agents needed about as many tokens as with PHPStan's normal output.
 
 ## [0.5.1] - 2026-12-23
 
