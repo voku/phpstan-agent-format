@@ -9,7 +9,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
-- Omitted issues are listed by rule and line. Each entry of `omittedFiles` has `rules`: in JSON and NDJSON a list with `ruleIdentifier`, `issues` and `lines`, in TOON, markdown and compact text one short string such as `argument.type:12,40`. Before, an entry had only the number of issues, so an agent had to run PHPStan again to learn anything about them.
+- TOON, markdown and compact text list every issue by file if there are more clusters than `maxClusters`, or if the clusters cannot show every message within `tokenBudget`. Each message appears once per file, with its rule and all of its lines. Before, the report had the code of some errors and only the number of the others. JSON and NDJSON keep their format.
+- In these formats, issues beyond `tokenBudget` are listed in `omittedFiles` by rule and line, for example `argument.type:12,40`.
 
 ### Changed
 
