@@ -7,6 +7,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-23
+
+Update from 0.5.0 if you reformat stored PHPStan JSON exports: 0.5.0 can report 0 issues for a text that contains more than one export.
+
 ### Changed
 
 - The instructions for agents in the README say that a missing or empty report is never a success.
@@ -14,7 +18,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 ### Fixed
 
 - `formatPhpstanJsonExport()` no longer reports 0 issues for JSON that does not say so, for example `{}`, `[]` or an export with errors only in its `totals`. It throws an `InvalidArgumentException`.
-- `formatPhpstanJsonExport()` throws a `JsonException` for a text with more than one export. Before, it could read only one of them and lose the errors of the others.
+- `formatPhpstanJsonExport()` rejects a text with more than one export: with a `JsonException`, or with an `InvalidArgumentException` if the exports are in one JSON array or object. Before, it could read only one of them and lose the errors of the others.
 
 ## [0.5.0] - 2026-12-23
 
