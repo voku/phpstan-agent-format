@@ -7,6 +7,15 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Changed
+
+- The instructions for agents in the README say that a missing or empty report is never a success.
+
+### Fixed
+
+- `formatPhpstanJsonExport()` no longer reports 0 issues for JSON that does not say so, for example `{}`, `[]` or an export with errors only in its `totals`. It throws an `InvalidArgumentException`.
+- `formatPhpstanJsonExport()` throws a `JsonException` for a text with more than one export. Before, it could read only one of them and lose the errors of the others.
+
 ## [0.5.0] - 2026-12-23
 
 The report is reworked around one question: what does an agent need to fix the cause of these errors? Programs that read JSON or NDJSON keep their fields. The layout of TOON, markdown and compact text changes.

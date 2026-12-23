@@ -13,6 +13,8 @@ final class PhpstanJsonExportIngestor
     /**
      * @param array<string, mixed>|string $payload
      * @return array{fileSpecificErrors:list<ImportedPhpstanError>,notFileSpecificErrors:list<string>}
+     * @throws InvalidArgumentException if it has no errors, but is not the export of a clean run either
+     * @throws JsonException
      */
     public function ingest(array|string $payload): array
     {
@@ -79,21 +81,44 @@ final class PhpstanJsonExportIngestor
             }
         }
 
+        if ($fileSpecificErrors === [] && $notFileSpecificErrors === [] && !$this->isCleanRun($decoded)) {
+            throw new InvalidArgumentException('This is not the PHPStan JSON export of a clean run, but no errors could be read from it.');
+        }
+
         return [
             'fileSpecificErrors' => $fileSpecificErrors,
             'notFileSpecificErrors' => $notFileSpecificErrors,
         ];
     }
 
+    /**
+     * @param array<string, mixed> $decoded
+     */
+    private function isCleanRun(array $decoded): bool
+    {
+        $totals = $decoded['totals'] ?? [];
+
+        return ($decoded['files'] ?? null) === []
+            && ($decoded['errors'] ?? null) === []
+            && is_array($totals)
+            && ($totals['errors'] ?? 0) === 0
+            && ($totals['file_errors'] ?? 0) === 0;
+    }
+
     private function decode(string $payload): mixed
     {
-        $json = $this->normalizeJsonPayload($payload);
-
         try {
-            return json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+            return json_decode($payload, true, 512, JSON_THROW_ON_ERROR);
         } catch (JsonException $exception) {
-            // A capture with stderr can end with warnings or, with -v, "Elapsed time: ...".
-            return json_decode($this->firstJsonObject($json), true) ?? throw $exception;
+            // The errors of a second export must not get lost.
+            if (preg_match_all('/"totals"\s*:/', $payload) > 1) {
+                throw $exception;
+            }
+
+            // A capture with stderr can start with notes and end with warnings or, with -v, "Elapsed time: ...".
+            $json = $this->normalizeJsonPayload($payload);
+
+            return json_decode($json, true) ?? json_decode($this->firstJsonObject($json), true) ?? throw $exception;
         }
     }
 

@@ -193,6 +193,7 @@ Then hand the report to your coding agent with instructions like this:
 
 ```text
 Read the phpstan-agent-format report first.
+If it is empty, PHPStan stopped before it could write it. That is not a success: run PHPStan again and read its exit code and stderr.
 Treat each cluster as one underlying problem.
 Fix root causes instead of patching duplicates.
 Keep changes minimal and preserve behavior.
