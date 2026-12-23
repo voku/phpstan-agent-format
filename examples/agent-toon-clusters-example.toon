@@ -1,0 +1,52 @@
+tool: phpstan-agent-format
+phpstanVersion: 2.4.1
+summary:
+  totalIssues: 5
+  clusters: 3
+  suppressedDuplicates: 1
+  tokenStats:
+    estimatedTokens: 921
+    tokenBudget: 12000
+    wasReduced: false
+identifierDocs: "https://phpstan.org/error-identifiers/{ruleIdentifier}"
+repairGuide[1]{kind,rootCauseSummary,repairStrategySummary}:
+  nullable-propagation,Nullable value reaches a non-null expectation.,"Handle null where the value is produced, or guard before use. Accept null in the target type only if null is valid there."
+clusters[3]:
+  - clusterId: 5d3f0b8543fb
+    kind: nullable-propagation
+    ruleIdentifier: argument.type
+    issueCount: 2
+    affectedFiles[2]: "tests/Fixture/Shop/InvoiceService.php:17","tests/Fixture/Shop/ReminderService.php:15"
+    representativeIssues[1]:
+      - location: "tests/Fixture/Shop/InvoiceService.php:17"
+        message: "Parameter #1 $recipient of method Voku\\PhpstanAgentFormat\\Tests\\Fixture\\Shop\\Mailer::send() expects non-empty-string, non-empty-string|null given."
+        definition: "tests/Fixture/Shop/Mailer.php:12-15 public function send(string $recipient, string $body): void"
+        snippet:
+          startLine: 15
+          lines[5]: "        $customer = $this->customers->find($customerId);","","        $this->mailer->send($customer->email(), 'Your invoice is ready.');","    }","}"
+    suppressedDuplicateCount: 1
+  - clusterId: 7304b4cc1306
+    kind: same-rule-same-symbol
+    ruleIdentifier: argument.type
+    issueCount: 2
+    scope: "Mailer::send (lines 16-19)"
+    representativeIssues[2]:
+      - location: "tests/Fixture/Shop/Queue/Mailer.php:18"
+        message: "Parameter #1 $cents of method Voku\\PhpstanAgentFormat\\Tests\\Fixture\\Shop\\Cart::formatPrice() expects int, string given."
+        definition: "tests/Fixture/Shop/FormatsPrice.php:9-12 public function formatPrice(int $cents): string"
+        snippet:
+          startLine: 16
+          lines[5]: "    public function send(string $recipient, Cart $cart): void","    {","        $this->mailer->send($recipient, $cart->formatPrice('100'));","    }","}"
+      - line: 18
+        message: "Parameter #1 $recipient of method Voku\\PhpstanAgentFormat\\Tests\\Fixture\\Shop\\Mailer::send() expects non-empty-string, string given."
+        definition: "tests/Fixture/Shop/Mailer.php:12-15 public function send(string $recipient, string $body): void"
+  - clusterId: dc5b6e1cb07a
+    kind: nullable-propagation
+    ruleIdentifier: method.nonObject
+    scope: "InvoiceService::notify (lines 13-18)"
+    representativeIssues[1]:
+      - location: "tests/Fixture/Shop/InvoiceService.php:17"
+        message: "Cannot call method email() on Voku\\PhpstanAgentFormat\\Tests\\Fixture\\Shop\\Customer|null."
+        snippet:
+          startLine: 15
+          lines[5]: "        $customer = $this->customers->find($customerId);","","        $this->mailer->send($customer->email(), 'Your invoice is ready.');","    }","}"

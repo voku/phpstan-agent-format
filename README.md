@@ -8,9 +8,9 @@ The default output uses [TOON](https://github.com/helgesverre/toon), a text form
 What an agent gets on top of the plain error list:
 
 - errors **grouped by cause**, also across files, with follow-up errors next to the error that triggers them
-- the **code** around each finding and the **declaration of the called method**, also when it lives in another file
+- the **declaration of the called method**, also when it lives in another file, and in short reports the **code** around each finding
 - **one repair hint per kind of problem**, derived from the rule identifier and the types, and no hint when the cause is not clear
-- with many errors, a **complete list by file** with every message once instead of code for a few of them
+- a **complete list by file** with every message once, as soon as the code would make the report too long to read at once
 - a report that **stays within a token budget** and says exactly what it left out
 
 ---
@@ -48,13 +48,13 @@ That is enough to get agent-ready TOON output.
 Paste this into your coding agent's system prompt or context:
 
 > You are fixing PHPStan issues in this repository.
-> Run `vendor/bin/phpstan analyse --error-format=agent`.
+> Run `vendor/bin/phpstan analyse --error-format=agent` and read the whole output. Do not cut it, for example with `tail`.
 > Work through `clusters` from the top: the first ones block or cause the most other errors.
 > For one cluster at a time, read `repairGuide` for its `kind`, then the messages, `snippet` and `definition`.
 > Fix the cause, not each line: `affectedFiles` and `additionalIssues` list everything the same fix should cover.
 > Make the **smallest safe code change**. Do not add ignores, casts or `@var` to silence an error.
 > Re-run PHPStan and confirm that the cluster disappears before moving on.
-> If the report has `files` instead of `clusters`, it lists the issues by file: work through it file by file and re-run for the whole project after several files. A run for a single file shows nothing more.
+> If the report has `files` instead of `clusters`, it lists the issues by file: work through it file by file and re-run for the whole project after several files. `declarations` has the methods, functions and classes that the messages are about. A run for a single file shows nothing more.
 > If the report has a `nextStep`, it is incomplete: fix what is shown and what is clear from `omittedFiles`, then re-run for the whole project. Do not run PHPStan once per file only to read the rest.
 > The code is clean only if there is a report with `totalIssues: 0` and the exit code is `0`. No report is never a success: PHPStan stopped before it could write one, for example because of an invalid config, a missing path, the memory limit or a timeout. Read the exit code and stderr, solve that and re-run.
 > If `summary` has `fixableIssues` and you are allowed to edit files, repeat the PHPStan command of this report with `--fix`, same config and same paths. Then review the diff and run the report again.
@@ -175,7 +175,7 @@ Agent reaction: *Make everything nullable? Cast the mixed to string?*
 
 No. Bad agent. Sit.
 
-✅ **better** (two clusters, the called method, the follow-up error next to its cause; shortened from [a real report](examples/agent-toon-example.toon)):
+✅ **better** (two clusters, the called method, the follow-up error next to its cause; shortened from [a real report](examples/agent-compact-example.txt)):
 
 ```
 repairGuide:
@@ -240,7 +240,7 @@ vendor/bin/phpstan analyse --error-format=agent
 | Option | Default | Description |
 |---|---|---|
 | `outputMode` | `toon` | Serializer: `toon`, `json`, `ndjson`, `markdown`, `compact` |
-| `maxClusters` | `30` | Maximum number of issue clusters in the report. With more clusters, TOON, markdown and compact text [list every issue by file](#many-errors-a-list-by-file) instead; JSON and NDJSON omit the rest and count it |
+| `maxClusters` | `30` | Maximum number of issue clusters in the report. With more clusters, or if the report has more than 60 lines, TOON, markdown and compact text [list every issue by file](#longer-reports-a-list-by-file) instead; JSON and NDJSON omit the rest and count it |
 | `maxIssuesPerCluster` | `3` | Issues with full context per cluster. Up to 20 further messages are listed without context. With even more, JSON and NDJSON have only their line numbers, and the other formats list every issue by file |
 | `snippetLinesBefore` | `2` | Source context lines before the reported line |
 | `snippetLinesAfter` | `3` | Source context lines after the reported line |
@@ -325,7 +325,7 @@ When `includeDocblock` and `includeRelatedDefinition` are enabled, representativ
 |---|---|---|
 | `agentToon` | `toon` | Default — agents that fix the code |
 | `agentMarkdown` | `markdown` | Chat-based flows, paste into Copilot/Claude/ChatGPT |
-| `agentCompact` | `compact` | Everything except the code: agents that open the files anyway, tight token budgets |
+| `agentCompact` | `compact` | Groups by cause without the code: agents that open the files anyway |
 | `agentJson` | `json` | Programs, structured tool output |
 | `agentNdjson` | `ndjson` | Streaming / line-delimited pipelines |
 
@@ -340,13 +340,13 @@ Tokens (`o200k_base`) for four Composer packages at level `max`, and for the sma
 
 | Analysed code | Errors | `raw` | `table` | `agent` (toon) | `agent` (compact) | Form |
 |---|---:|---:|---:|---:|---:|---|
-| `tests/Fixture/Shop` | 17 | 757 | 936 | 1,982 | 1,097 | clusters |
-| `helgesverre/toon` | 17 | 1,144 | 1,398 | 3,015 | 1,648 | clusters |
-| `voku/simple-cache` | 86 | 4,118 | 4,518 | 2,785 | 2,259 | list by file |
-| `voku/simple-php-code-parser` | 121 | 7,912 | 7,043 | 4,505 | 3,942 | list by file |
-| `webmozart/assert` | 408 | 24,731 | 21,717 | 11,204 | 10,764 | list by file, 28 errors (toon) or 4 (compact) over the budget |
+| `tests/Fixture/Shop` | 17 | 757 | 936 | 1,066 | 1,111 | list by file (toon), clusters (compact) |
+| `helgesverre/toon` | 17 | 1,144 | 1,398 | 1,292 | 1,672 | list by file (toon), clusters (compact) |
+| `voku/simple-cache` | 86 | 4,118 | 4,518 | 2,814 | 2,288 | list by file |
+| `voku/simple-php-code-parser` | 121 | 7,912 | 7,043 | 4,534 | 3,971 | list by file |
+| `webmozart/assert` | 408 | 24,731 | 21,717 | 11,177 | 10,747 | list by file, 29 errors (toon) or 6 (compact) over the budget |
 
-So for a few errors this is **not** the smallest output. TOON costs more than `raw` because it contains the code and the declarations that the agent would otherwise open file by file. Use `compact` if you only want the grouping and the hints. The list by file is smaller than `raw`, because it has every path and every repeated message only once.
+So for a few errors this is **not** the smallest output: the hints and the declarations cost more than the list saves. With more errors it is smaller than `raw`, because it has every path and every repeated message only once.
 
 Switch the mode per workflow:
 
@@ -422,27 +422,33 @@ The sample uses short class names to stay readable. Optional fields appear only 
 
 Every issue is part of exactly one cluster, and every cluster is either shown or counted in `omittedClusters`, so the numbers always add up to `totalIssues`.
 
-### Many errors: a list by file
+### Longer reports: a list by file
 
-Clusters with code are useful as long as all of them fit. If there are more than `maxClusters`, or if `tokenBudget` is too small for every message, TOON, markdown and compact text switch to a list of all issues:
+Clusters with code are useful as long as the report is short. Agents often read only the end of the output, for example with `tail -80`, and run PHPStan again if the start is missing. So TOON, markdown and compact text switch to a list of all issues if the report has more than 60 lines, if there are more than `maxClusters`, or if `tokenBudget` is too small for every message:
 
 ```text
 summary:
-  totalIssues: 453
-  files: 20
+  totalIssues: 17
+  files: 6
 note: "Every issue is listed, sorted by file. Runs for single files show nothing more. Fix what the list shows, then re-run for the whole project."
-repairGuide[5]{kind,rules,rootCauseSummary,repairStrategySummary}:
-  missing-type-declaration,missingType.property missingType.parameter,A symbol is missing an explicit type declaration.,"Add the precise native or PHPDoc type …"
+repairGuide[4]{kind,rules,rootCauseSummary,repairStrategySummary}:
+  nullable-propagation,argument.type method.nonObject,Nullable value reaches a non-null expectation.,"Handle null where the value is produced, or guard before use. …"
 files:
-  "src/Klein/Klein.php"[103]{lines,rule,message}:
-    116,missingType.property,"Property Klein::$match_types has no type specified."
-    "465,467,478,482,487,625,686",argument.type,"Parameter #1 $string1 of function strcasecmp expects string, bool|string given."
+  "src/Order.php"[6]{lines,rule,message}:
+    13,method.notFound,"Call to an undefined method Customer::shippingAddress()."
+    13,return.type,"Method Order::ship() should return string but returns mixed."
+  "src/InvoiceService.php"[2]{lines,rule,message}:
+    17,argument.type,"Parameter #1 $recipient of method Mailer::send() expects non-empty-string, non-empty-string|null given."
+declarations[3]{location,code}:
+  "src/Customer.php:7-20",final class Customer
+  "src/Mailer.php:12-15","public function send(string $recipient, string $body): void"
 ```
 
-The sample is shortened.
+The sample is shortened, see [`examples/agent-toon-example.toon`](examples/agent-toon-example.toon) for all of it.
 
 - Every message appears once per file, with all of its lines. A message about a member of the listed class has the class name without its namespace.
 - Files with blocking issues come first, then the ones with the most issues.
+- `declarations` has the location and the signature of the methods, functions and classes that the messages are about, each once. It is left out if the list would have more than 60 lines with it. Architecture notices do not count for this limit.
 - What exceeds `tokenBudget` is cut from the end and stays visible as rules and lines in `omittedFiles`. Then there is a `nextStep` instead of the `note`.
 
 ## 📐 Envelope shape (JSON)
@@ -540,7 +546,7 @@ When the serialized report exceeds `tokenBudget`, detail is removed from the lea
 TOON, markdown and compact text go on with:
 
 2. Shorten, then drop, architecture notices
-3. Switch to the [list by file](#many-errors-a-list-by-file)
+3. Switch to the [list by file](#longer-reports-a-list-by-file)
 4. Cut the list from the end and name the rules and lines of the rest in `omittedFiles`
 
 JSON and NDJSON go on with:
@@ -588,7 +594,8 @@ Redaction fails closed. An invalid pattern is a configuration error and no repor
 
 See `/examples/`, generated from the small project in `tests/Fixture/Shop` (`tests/Config/phpstan-agent-shop.neon`):
 
-- `agent-toon-example.toon`
+- `agent-toon-example.toon`: all 17 errors, as a list by file
+- `agent-toon-clusters-example.toon`: three files with 5 errors, as clusters with code
 - `agent-json-example.json`
 - `agent-ndjson-example.ndjson`
 - `agent-markdown-example.md`
