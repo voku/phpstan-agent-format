@@ -52,6 +52,10 @@ final readonly class CompactTextAgentSerializer implements AgentSerializerInterf
             }
         }
 
+        foreach ($root['declarations'] ?? [] as $declaration) {
+            $lines[] = sprintf('def: %s %s', $declaration['location'], $declaration['code']);
+        }
+
         foreach ($root['clusters'] ?? [] as $cluster) {
             $lines[] = sprintf(
                 '[%s] rule=%s kind=%s%s%s',

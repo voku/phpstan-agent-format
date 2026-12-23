@@ -13,51 +13,90 @@ use Voku\PhpstanAgentFormat\Tests\Support\TestCase;
  *
  * @phpstan-type Issue array{message: string, line?: int, location?: string, definition?: string, snippet?: array{startLine: int, lines: list<string>}}
  * @phpstan-type Cluster array{kind: string, ruleIdentifier: string, issueCount?: int, scope?: string, affectedFiles?: list<string>, representativeIssues: non-empty-list<Issue>, additionalIssues?: list<Issue>, suppressedDuplicateCount?: int}
+ * @phpstan-type Report array{phpstanVersion: string, summary: array{totalIssues: int}, clusters: list<Cluster>, files?: array<string, list<array{lines: int|string, rule: string, message: string}>>, declarations?: list<array{location: string, code: string}>}
  */
 final class PhpstanCliRepairContextTest
 {
     public static function run(): void
     {
-        $root = dirname(__DIR__, 2);
-        $config = $root . '/tests/Config/phpstan-agent-shop.neon';
+        foreach (self::reports([]) as $source => $report) {
+            TestCase::assertTrue(preg_match('/^\d+\.\d+\.\d+/', $report['phpstanVersion']) === 1, $source . ' should report the real PHPStan version, got ' . $report['phpstanVersion']);
+            self::assertWholeProjectIsListedByFile($source, $report);
+        }
 
-        [$toon, $exitCode] = TestCase::runPhpstan($root, $config, 'agent');
-        TestCase::assertSame(1, $exitCode, 'The shop fixture should have issues.');
-        $toonFromExport = self::fromJsonExport($root, $config);
+        foreach (self::reports(['Order.php']) as $source => $report) {
+            self::assertEveryIssueIsAccountedFor($source, 6, $report);
+            self::assertUnknownClassComesFirst($source, $report['clusters'][0]);
+            self::assertUndefinedMethodExplainsMixed($source, $report['clusters']);
+        }
 
-        // The JSON export has no PHPStan reflection, but an agent must not get a different report because of that.
-        foreach (['CLI' => $toon, 'JSON export' => $toonFromExport] as $source => $report) {
-            // Paths are relative to the working directory of the run.
-            $report = str_replace($root . '/', '', $report);
-            /** @var array{phpstanVersion: string, summary: array{totalIssues: int}, clusters: list<Cluster>} $decoded */
-            $decoded = Toon::decode($report);
+        foreach (self::reports(['Cart.php', 'FormatsPrice.php']) as $source => $report) {
+            self::assertEveryIssueIsAccountedFor($source, 5, $report);
+            self::assertTraitErrorsPointToTheTrait($source, $report['clusters']);
+        }
 
-            TestCase::assertTrue(preg_match('/^\d+\.\d+\.\d+/', $decoded['phpstanVersion']) === 1, $source . ' should report the real PHPStan version, got ' . $decoded['phpstanVersion']);
-            self::assertEveryIssueIsAccountedFor($source, $decoded);
-            self::assertUnknownClassComesFirst($source, $decoded['clusters'][0]);
-            self::assertCallSitesShareOneCluster($source, $decoded['clusters']);
-            self::assertUndefinedMethodExplainsMixed($source, $decoded['clusters']);
-            self::assertTraitErrorsPointToTheTrait($source, $decoded['clusters']);
-            self::assertDefinitionsNameTheRealDeclaration($source, $decoded['clusters']);
+        foreach (self::reports(['InvoiceService.php', 'ReminderService.php', 'Queue/Mailer.php']) as $source => $report) {
+            self::assertEveryIssueIsAccountedFor($source, 5, $report);
+            self::assertCallSitesShareOneCluster($source, $report['clusters']);
+            self::assertDefinitionsNameTheRealDeclaration($source, $report['clusters']);
         }
     }
 
-    private static function fromJsonExport(string $root, string $config): string
+    /**
+     * The JSON export has no PHPStan reflection, but an agent must not get a different report because of that.
+     *
+     * @param list<string> $files of the shop, or none for the whole shop
+     * @return array<string, Report>
+     */
+    private static function reports(array $files): array
     {
-        [$json] = TestCase::runPhpstan($root, $config, 'json');
+        $root = dirname(__DIR__, 2);
+        $config = $root . '/tests/Config/phpstan-agent-shop.neon';
+        $paths = array_map(static fn (string $file): string => $root . '/tests/Fixture/Shop/' . $file, $files);
 
-        return (new AgentErrorFormatter())->formatPhpstanJsonExport($json);
+        [$toon, $exitCode] = TestCase::runPhpstan($root, $config, 'agent', paths: $paths);
+        TestCase::assertSame(1, $exitCode, 'The shop fixture should have issues.');
+        [$json] = TestCase::runPhpstan($root, $config, 'json', paths: $paths);
+
+        $reports = [];
+        foreach (['CLI' => $toon, 'JSON export' => (new AgentErrorFormatter())->formatPhpstanJsonExport($json)] as $source => $report) {
+            // Paths are relative to the working directory of the run.
+            /** @var Report $decoded */
+            $decoded = Toon::decode(str_replace($root . '/', '', $report));
+            $reports[$source] = $decoded;
+        }
+
+        return $reports;
     }
 
     /**
-     * @param array{summary: array{totalIssues: int}, clusters: list<Cluster>} $report
+     * With code, this report would have more lines than agents read at once.
+     *
+     * @param Report $report
      */
-    private static function assertEveryIssueIsAccountedFor(string $source, array $report): void
+    private static function assertWholeProjectIsListedByFile(string $source, array $report): void
+    {
+        $files = $report['files'] ?? [];
+
+        TestCase::assertSame(17, $report['summary']['totalIssues'], $source . ' should count all issues.');
+        TestCase::assertSame(17, count(array_merge(...array_values($files))), $source . ' should list every issue.');
+        TestCase::assertSame('tests/Fixture/Shop/Order.php', array_key_first($files), $source . ' should start with the file that has the missing class.');
+        TestCase::assertSame([
+            ['location' => 'tests/Fixture/Shop/Customer.php:7-20', 'code' => 'final class Customer'],
+            ['location' => 'tests/Fixture/Shop/FormatsPrice.php:9-12', 'code' => 'public function formatPrice(int $cents): string'],
+            ['location' => 'tests/Fixture/Shop/Mailer.php:12-15', 'code' => 'public function send(string $recipient, string $body): void'],
+        ], $report['declarations'] ?? [], $source . ' should show each declaration from another place once.');
+    }
+
+    /**
+     * @param Report $report
+     */
+    private static function assertEveryIssueIsAccountedFor(string $source, int $expected, array $report): void
     {
         $issues = array_sum(array_map(static fn (array $cluster): int => $cluster['issueCount'] ?? 1, $report['clusters']));
 
-        TestCase::assertSame(17, $report['summary']['totalIssues'], $source . ' should count all issues.');
-        TestCase::assertSame(17, $issues, $source . ' should assign every issue to a cluster.');
+        TestCase::assertSame($expected, $report['summary']['totalIssues'], $source . ' should count all issues.');
+        TestCase::assertSame($expected, $issues, $source . ' should assign every issue to a cluster.');
     }
 
     /**

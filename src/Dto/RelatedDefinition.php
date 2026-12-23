@@ -28,6 +28,16 @@ final readonly class RelatedDefinition
     ) {
     }
 
+    public function lastLine(): int
+    {
+        return max($this->line, $this->endLine ?? $this->line);
+    }
+
+    public function surrounds(FileLocation $location): bool
+    {
+        return $this->file === $location->file && $this->line <= $location->line && $location->line <= $this->lastLine();
+    }
+
     /**
      * @return array{file:string,line:int,endLine:int|null,symbol:string,kind:string,snippet:list<string>,attributes:list<string>,relation:string}
      */

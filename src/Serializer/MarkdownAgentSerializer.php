@@ -67,6 +67,14 @@ final readonly class MarkdownAgentSerializer implements AgentSerializerInterface
             $lines[] = '';
         }
 
+        if (isset($root['declarations'])) {
+            $lines[] = '## Declarations';
+            foreach ($root['declarations'] as $declaration) {
+                $lines[] = sprintf('- %s %s', self::code($declaration['location']), self::literal($declaration['code']));
+            }
+            $lines[] = '';
+        }
+
         foreach ($root['clusters'] ?? [] as $cluster) {
             $lines[] = sprintf('## [%s] %s', $cluster['kind'], $cluster['clusterId']);
             $lines[] = sprintf('- Rule: %s', self::code($cluster['ruleIdentifier'] ?? 'n/a'));

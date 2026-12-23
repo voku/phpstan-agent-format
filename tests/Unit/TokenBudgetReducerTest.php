@@ -15,6 +15,7 @@ use Voku\PhpstanAgentFormat\Dto\FixHint;
 use Voku\PhpstanAgentFormat\Dto\IssueCluster;
 use Voku\PhpstanAgentFormat\Dto\ListedIssue;
 use Voku\PhpstanAgentFormat\Dto\PresentationResult;
+use Voku\PhpstanAgentFormat\Dto\RelatedDefinition;
 use Voku\PhpstanAgentFormat\Dto\SymbolContext;
 use Voku\PhpstanAgentFormat\Dto\TokenStats;
 use Voku\PhpstanAgentFormat\Serializer\SerializerFactory;
@@ -32,6 +33,7 @@ final class TokenBudgetReducerTest
         self::assertOmittedIssuesAreListedByRuleAndLine();
         self::assertEveryIssueIsListedByFileWhenClustersCannotShowAll();
         self::assertListKeepsBlockingIssuesAndCountsTheRest();
+        self::assertLongReportsBecomeListsWithDeclarations();
     }
 
     private static function assertBudgetIsALimitAndNothingGetsLost(): void
@@ -205,6 +207,43 @@ final class TokenBudgetReducerTest
         $config = AgentFormatConfig::fromParameters(['tokenBudget' => $tokenBudget, 'outputMode' => $mode]);
 
         return SerializerFactory::forMode($config->outputMode)->serialize((new TokenBudgetReducer($config))->reduce($presentation));
+    }
+
+    /**
+     * Agents often read only the last 80 lines, so a longer report costs them a second run of PHPStan.
+     */
+    private static function assertLongReportsBecomeListsWithDeclarations(): void
+    {
+        $report = static function (int $clusters, string $mode, int $tokenBudget = 12000): string {
+            $all = [];
+            for ($i = 1; $i <= $clusters; ++$i) {
+                $issue = self::createIssue(id: 'i' . $i, snippetLines: ['a', 'b', 'c', 'd', 'e', 'f'], secondaryLocationLines: [], file: '/tmp/a.php')
+                    ->withExtractedContext(null, new RelatedDefinition('/tmp/b.php', 10 * intdiv($i + 1, 2), 'x', 'method', ['public function x' . intdiv($i + 1, 2) . '(): void']));
+                $all[] = new IssueCluster('c' . $i, 'nullable-propagation', 'argument.type', 'root', 'fix', 0.9, ['/tmp/a.php:20'], [$issue], 0, listedIssues: [self::listedIssue('/tmp/a.php', 'argument.type', 'Message ' . $i . '.', [20])]);
+            }
+            $config = AgentFormatConfig::fromParameters(['tokenBudget' => $tokenBudget, 'outputMode' => $mode]);
+
+            return SerializerFactory::forMode($config->outputMode)->serialize((new TokenBudgetReducer($config))->reduce(new PresentationResult('tool', '2.1.x', $clusters, 0, $all, new TokenStats(0, $tokenBudget, false))));
+        };
+
+        $short = $report(3, 'toon');
+        TestCase::assertTrue(str_contains($short, 'snippet:') && !str_contains($short, 'declarations'), 'A short report should show the code.');
+
+        $long = $report(12, 'toon');
+        TestCase::assertTrue(!str_contains($long, 'snippet:') && str_contains($long, 'Message 12.'), 'A report that is too long with code should list every issue: ' . $long);
+        TestCase::assertTrue(str_contains($long, "declarations[6]{location,code}:\n  \"/tmp/b.php:10\",\"public function x1(): void\"\n  \"/tmp/b.php:20\""), 'Each declaration should be listed once, in line order: ' . $long);
+        TestCase::assertTrue(substr_count($long, "\n") < 60, 'The list should be short enough to be read at once.');
+
+        TestCase::assertTrue(str_contains($report(30, 'compact'), "\ndef: /tmp/b.php:10 public function x1(): void\n"), 'Compact text should show the declarations.');
+        TestCase::assertTrue(str_contains($report(12, 'markdown'), "## Declarations\n- `/tmp/b.php:10` public function x1(): void\n"), 'Markdown should show the declarations.');
+
+        $veryLong = $report(70, 'toon');
+        TestCase::assertTrue(str_contains($veryLong, 'Message 70.') && !str_contains($veryLong, 'declarations'), 'Declarations should not make a list longer than agents read at once.');
+
+        preg_match('/estimatedTokens: (\d+)/', $long, $tokens);
+        $tight = $report(12, 'toon', (int) ($tokens[1] ?? 0) - 5);
+        TestCase::assertTrue(str_contains($tight, 'Message 12.') && !str_contains($tight, 'declarations'), 'Issues should be worth more than declarations: ' . $tight);
+        TestCase::assertTrue(!str_contains($report(12, 'json'), 'listedIssues') && substr_count($report(12, 'json'), '"clusterId"') === 12, 'JSON should keep its clusters.');
     }
 
     private static function assertLargeBudgetKeepsFullContext(): void

@@ -33,6 +33,7 @@ use Voku\PhpstanAgentFormat\Support\Utf8;
  *     repairGuide?: list<LeanGuide>,
  *     clusters?: list<LeanCluster>,
  *     files?: array<string, list<LeanListedIssue>>,
+ *     declarations?: list<array{location: string, code: string}>,
  *     omittedFiles?: list<array{file: string, issues: int, rules: string}>,
  *     nextStep?: string,
  *     noticesAdvisory?: string,
@@ -96,6 +97,12 @@ final readonly class LeanReport
 
         if ($isList) {
             $root['files'] = $files;
+            if ($presentation->declarations !== []) {
+                $root['declarations'] = array_map(fn (RelatedDefinition $declaration): array => [
+                    'location' => $this->declarationLocation($declaration),
+                    'code' => $declaration->snippet[0] ?? $declaration->symbol,
+                ], $presentation->declarations);
+            }
         } else {
             $root['clusters'] = $clusters;
         }
@@ -409,21 +416,22 @@ final readonly class LeanReport
             return null;
         }
 
-        $endLine = max($definition->line, $definition->endLine ?? $definition->line);
-        if ($definition->file === $issue->location->file) {
-            $surroundsIssue = $definition->line <= $issue->location->line && $issue->location->line <= $endLine;
-            if ($surroundsIssue || $this->showsDefinition($lines, $issue->snippet->startLine, $definition)) {
-                return null;
-            }
+        if ($definition->file === $issue->location->file
+            && ($definition->surrounds($issue->location) || $this->showsDefinition($lines, $issue->snippet->startLine, $definition))) {
+            return null;
         }
 
-        return sprintf(
-            '%s:%d%s %s',
-            $this->projectPath->relative($definition->file),
-            $definition->line,
-            $endLine > $definition->line ? '-' . $endLine : '',
-            $definition->snippet[0] ?? $definition->symbol,
-        );
+        return $this->declarationLocation($definition) . ' ' . ($definition->snippet[0] ?? $definition->symbol);
+    }
+
+    /**
+     * `src/A.php:12-40`
+     */
+    private function declarationLocation(RelatedDefinition $declaration): string
+    {
+        $lastLine = $declaration->lastLine();
+
+        return $this->projectPath->relative($declaration->file) . ':' . $declaration->line . ($lastLine > $declaration->line ? '-' . $lastLine : '');
     }
 
     /**
