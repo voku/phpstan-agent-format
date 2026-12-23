@@ -3,7 +3,7 @@
 > 🚮 Stop feeding AI agents console garbage. Give them structured repair envelopes instead.
 
 `voku/phpstan-agent-format` adds a custom PHPStan formatter named `agent` that emits compact, deterministic repair envelopes for coding agents.
-The default output uses [TOON](https://github.com/helgesverre/toon) for token-efficient LLM repair loops.
+The default output uses [TOON](https://github.com/helgesverre/toon), a text format that prints lists as tables instead of repeating every key. See [what it costs](#what-it-costs) compared to PHPStan's own formats.
 
 What an agent gets on top of the plain error list:
 
@@ -323,7 +323,7 @@ When `includeDocblock` and `includeRelatedDefinition` are enabled, representativ
 
 | Mode | Alias | Best for |
 |---|---|---|
-| `agentToon` | `toon` | Default — token-efficient agent repair loops |
+| `agentToon` | `toon` | Default — agents that fix the code |
 | `agentMarkdown` | `markdown` | Chat-based flows, paste into Copilot/Claude/ChatGPT |
 | `agentCompact` | `compact` | Everything except the code: agents that open the files anyway, tight token budgets |
 | `agentJson` | `json` | Programs, structured tool output |

@@ -70,16 +70,17 @@ final readonly class PresentationResult
      */
     public function omittedLines(): array
     {
-        $omitted = $this->omittedListedIssues;
-        foreach ($this->omittedClusters as $cluster) {
-            $omitted = [...$omitted, ...$cluster->listedIssues];
-        }
+        $omitted = array_merge(
+            $this->omittedListedIssues,
+            ...array_map(static fn (IssueCluster $cluster): array => $cluster->listedIssues, $this->omittedClusters),
+        );
 
         $files = [];
         foreach ($omitted as $issue) {
             if ($issue->file !== null) {
-                $rule = $issue->ruleIdentifier ?? '';
-                $files[$issue->file][$rule] = [...$files[$issue->file][$rule] ?? [], ...$issue->lines];
+                foreach ($issue->lines as $line) {
+                    $files[$issue->file][$issue->ruleIdentifier ?? ''][] = $line;
+                }
             }
         }
 

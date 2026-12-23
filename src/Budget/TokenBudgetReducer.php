@@ -134,14 +134,13 @@ final readonly class TokenBudgetReducer
         ksort($files);
         uksort($files, static fn (string $a, string $b): int => $order[$b] <=> $order[$a]);
 
-        $result = [];
-        foreach ($files as $issues) {
+        foreach ($files as &$issues) {
             usort($issues, static fn (ListedIssue $a, ListedIssue $b): int =>
                 [min($a->lines), $a->ruleIdentifier, $a->message] <=> [min($b->lines), $b->ruleIdentifier, $b->message]);
-            $result = [...$result, ...$issues];
         }
+        unset($issues);
 
-        return $result;
+        return array_merge(...array_values($files));
     }
 
     /**
