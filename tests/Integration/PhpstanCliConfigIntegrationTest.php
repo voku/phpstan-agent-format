@@ -129,23 +129,18 @@ final class PhpstanCliConfigIntegrationTest
             /** @var array{
              *   summary: array{
              *     totalIssues: int,
-             *     suppressedDuplicates: int,
              *     tokenStats: array{estimatedTokens: int, tokenBudget: int, wasReduced: bool}
              *   },
-             *   clusters: list<array{
-             *     representativeIssues: list<array<mixed>>,
-             *     suppressedDuplicateCount: int
-             *   }>
+             *   files: array<string, list<array{lines: int|string, rule: string, message: string}>>
              * } $decoded */
             $decoded = Toon::decode($output);
 
             TestCase::assertSame(2, $decoded['summary']['totalIssues'], 'Duplicate fixture should still count both raw issues.');
-            TestCase::assertSame(1, $decoded['summary']['suppressedDuplicates'], 'Token reduction should suppress the extra representative issue.');
             TestCase::assertSame(1, $decoded['summary']['tokenStats']['tokenBudget'], 'Partial config should preserve explicitly provided values.');
             TestCase::assertTrue($decoded['summary']['tokenStats']['wasReduced'], 'Tiny token budgets should trigger deterministic reduction.');
-            TestCase::assertSame(1, count($decoded['clusters']), 'Duplicate fixture should collapse to a single cluster.');
-            TestCase::assertSame(1, count($decoded['clusters'][0]['representativeIssues']), 'Reduced output should keep only one representative issue.');
-            TestCase::assertSame(1, $decoded['clusters'][0]['suppressedDuplicateCount'], 'Reduced output should record the suppressed duplicate.');
+            TestCase::assertSame(['tests/Fixture/DuplicateUndefinedMethod.php'], array_keys($decoded['files']), 'Reduced output should list the issues by file.');
+            TestCase::assertSame(1, count($decoded['files']['tests/Fixture/DuplicateUndefinedMethod.php']), 'The same message should be listed once.');
+            TestCase::assertTrue(preg_match('/^\d+,\d+$/', (string) $decoded['files']['tests/Fixture/DuplicateUndefinedMethod.php'][0]['lines']) === 1, 'Both lines should stay visible.');
         } finally {
             if (is_file($configPath)) {
                 unlink($configPath);

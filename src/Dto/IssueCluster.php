@@ -13,9 +13,8 @@ final readonly class IssueCluster
      * @param list<AgentIssue> $representativeIssues Issues with full context.
      * @param int $suppressedDuplicateCount Issues that only repeat a visible message; their lines are in $affectedFiles.
      * @param list<AgentIssue> $additionalIssues Further distinct messages, reported without context.
-     * @param array<string, int> $issuesPerFile
      * @param int $additionalIssuesOmitted Distinct messages that are only counted; their lines are in $affectedFiles.
-     * @param array<string, array<string, list<int>>> $linesPerRule One line per issue, by file and rule identifier ('' without one).
+     * @param list<ListedIssue> $listedIssues Every issue of the cluster in short, shown or not.
      */
     public function __construct(
         public string $clusterId,
@@ -28,9 +27,8 @@ final readonly class IssueCluster
         public array $representativeIssues,
         public int $suppressedDuplicateCount,
         public array $additionalIssues = [],
-        public array $issuesPerFile = [],
         public int $additionalIssuesOmitted = 0,
-        public array $linesPerRule = [],
+        public array $listedIssues = [],
     ) {
     }
 
@@ -124,9 +122,8 @@ final readonly class IssueCluster
             representativeIssues: $representativeIssues,
             suppressedDuplicateCount: $suppressedDuplicateCount,
             additionalIssues: $this->additionalIssues,
-            issuesPerFile: $this->issuesPerFile,
             additionalIssuesOmitted: $this->additionalIssuesOmitted,
-            linesPerRule: $this->linesPerRule,
+            listedIssues: $this->listedIssues,
         );
     }
 
@@ -168,9 +165,8 @@ final readonly class IssueCluster
             representativeIssues: [$first],
             suppressedDuplicateCount: $suppressed,
             additionalIssues: $visible,
-            issuesPerFile: $this->issuesPerFile,
             additionalIssuesOmitted: $this->additionalIssuesOmitted + count($additional) - count($visible),
-            linesPerRule: $this->linesPerRule,
+            listedIssues: $this->listedIssues,
         );
     }
 }

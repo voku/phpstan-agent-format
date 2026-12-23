@@ -9,6 +9,7 @@ use Voku\PhpstanAgentFormat\Classification\IssueKind;
 use Voku\PhpstanAgentFormat\Config\AgentFormatConfig;
 use Voku\PhpstanAgentFormat\Dto\AgentIssue;
 use Voku\PhpstanAgentFormat\Dto\IssueCluster;
+use Voku\PhpstanAgentFormat\Dto\ListedIssue;
 use Voku\PhpstanAgentFormat\Support\ProjectPath;
 
 /**
@@ -133,14 +134,8 @@ final readonly class IssueClusterer
         $additionalOmitted = max(0, count($distinct) - $limit - count($additional));
 
         $affectedFiles = [];
-        $issuesPerFile = [];
-        $linesPerRule = [];
         foreach ($group as $issue) {
             $affectedFiles[$issue->location->file . ':' . $issue->location->line] = true;
-            if ($issue->hasFile()) {
-                $issuesPerFile[$issue->location->file] = ($issuesPerFile[$issue->location->file] ?? 0) + 1;
-                $linesPerRule[$issue->location->file][$issue->ruleIdentifier ?? ''][] = $issue->location->line;
-            }
         }
         $affectedFiles = array_keys($affectedFiles);
         sort($affectedFiles);
@@ -156,10 +151,40 @@ final readonly class IssueClusterer
             representativeIssues: $representatives,
             suppressedDuplicateCount: count($group) - count($representatives) - count($additional) - $additionalOmitted,
             additionalIssues: $additional,
-            issuesPerFile: $issuesPerFile,
             additionalIssuesOmitted: $additionalOmitted,
-            linesPerRule: $linesPerRule,
+            listedIssues: $this->listedIssues($group),
         );
+    }
+
+    /**
+     * @param non-empty-list<AgentIssue> $group
+     * @return list<ListedIssue>
+     */
+    private function listedIssues(array $group): array
+    {
+        $issues = [];
+        $lines = [];
+        foreach ($group as $issue) {
+            $key = implode('|', [$issue->hasFile() ? $issue->location->file : '', $issue->ruleIdentifier, $issue->message]);
+            $issues[$key] ??= $issue;
+            $lines[$key][] = $issue->location->line;
+        }
+
+        $result = [];
+        foreach ($issues as $key => $issue) {
+            $result[] = new ListedIssue(
+                file: $issue->hasFile() ? $issue->location->file : null,
+                ruleIdentifier: $issue->ruleIdentifier,
+                message: $issue->message,
+                lines: $lines[$key],
+                kind: $this->classifier->classifyIssue($issue),
+                fixHint: $issue->fixHint,
+                tip: $issue->tip,
+                fixable: $issue->fixable,
+            );
+        }
+
+        return $result;
     }
 
     /**

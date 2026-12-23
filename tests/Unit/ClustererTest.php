@@ -11,6 +11,7 @@ use Voku\PhpstanAgentFormat\Dto\CodeSnippet;
 use Voku\PhpstanAgentFormat\Dto\ContextTrace;
 use Voku\PhpstanAgentFormat\Dto\FileLocation;
 use Voku\PhpstanAgentFormat\Dto\FixHint;
+use Voku\PhpstanAgentFormat\Dto\ListedIssue;
 use Voku\PhpstanAgentFormat\Dto\SymbolContext;
 use Voku\PhpstanAgentFormat\Tests\Support\TestCase;
 
@@ -104,8 +105,11 @@ final class ClustererTest
 
         TestCase::assertSame(1, count($clusters), 'One message about one symbol should be one cluster, also across files.');
         TestCase::assertSame(['/tmp/a.php:5', '/tmp/b.php:9'], $clusters[0]->affectedFiles, 'All call sites should be listed.');
-        TestCase::assertSame(['/tmp/a.php' => 1, '/tmp/b.php' => 1], $clusters[0]->issuesPerFile, 'Issues should be counted per file.');
-        TestCase::assertSame(['/tmp/a.php' => ['argument.type' => [5]], '/tmp/b.php' => ['argument.type' => [9]]], $clusters[0]->linesPerRule, 'The lines should be known per file and rule.');
+        TestCase::assertSame(
+            [['/tmp/a.php', 'argument.type', $message, [5]], ['/tmp/b.php', 'argument.type', $message, [9]]],
+            array_map(static fn (ListedIssue $issue): array => [$issue->file, $issue->ruleIdentifier, $issue->message, $issue->lines], $clusters[0]->listedIssues),
+            'Every message should be known per file, with its lines.',
+        );
     }
 
     private static function assertConsequencesJoinTheirCause(): void
