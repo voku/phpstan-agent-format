@@ -26,7 +26,8 @@ final class IssueClassifier
     private const MISLEADING_GROUPS = ['empty.notAllowed', 'missingType.checkedException'];
 
     /** Declaration-vs-declaration conflicts: the types are both declared, no value is flowing. */
-    private const DECLARATION_NAMES = ['phpDocType', 'nativeType', 'childParameterType', 'childReturnType'];
+    private const DECLARATION_NAMES = ['phpDocType', 'nativeType'];
+    private const OVERRIDE_RULES = ['method.childReturnType', 'method.childParameterType'];
 
     public function classifyIssue(AgentIssue $issue): string
     {
@@ -44,6 +45,8 @@ final class IssueClassifier
             $this->isStaleIgnore($group, $name, $message) => IssueKind::STALE_IGNORE,
             $this->isIgnoreCount($identifier, $message) => IssueKind::IGNORE_COUNT,
             in_array($identifier, self::MISLEADING_GROUPS, true) => IssueKind::OTHER,
+            in_array($identifier, self::OVERRIDE_RULES, true) => IssueKind::INCOMPATIBLE_OVERRIDE,
+            $this->isExtraArgument($identifier, $message) => IssueKind::EXTRA_ARGUMENTS,
             $group === 'missingType' => IssueKind::MISSING_TYPE,
             in_array($group, self::CONSTANT_RESULT_GROUPS, true),
             in_array($name, self::CONSTANT_RESULT_NAMES, true),
@@ -103,6 +106,15 @@ final class IssueClassifier
             IssueKind::REDUNDANT_CONDITION => new FixHint(
                 rootCauseSummary: 'PHPStan proves that this check always has the same result.',
                 repairStrategySummary: 'Remove the dead check or branch. If it guards real runtime input, correct the declared type that makes it look certain. In a trait or a class that others extend, code that PHPStan does not see can need the check: then keep it and say so.',
+            ),
+            // PHPStan uses one rule for both cases, and a list by file names only the rule: the hint has to tell them apart.
+            IssueKind::INCOMPATIBLE_OVERRIDE => new FixHint(
+                rootCauseSummary: 'The types of an overriding method do not fit the method of the parent class or interface.',
+                repairStrategySummary: 'If the message says "should be", PHP accepts the method: correct the PHPDoc or what the method returns. Do not add native types if others can override the method, because their classes would no longer load. If it says "is not" or "does not match", PHP rejects the method: use the native type of the parent.',
+            ),
+            IssueKind::EXTRA_ARGUMENTS => new FixHint(
+                rootCauseSummary: 'The call passes more arguments than the method declares.',
+                repairStrategySummary: 'If the call passes too many arguments, drop the extra ones, but first check the classes that implement or override the method: if one of them uses the argument, keep the call and say so. Do not add parameters if others can override the method, because their classes would no longer load.',
             ),
             IssueKind::STALE_IGNORE => new FixHint(
                 rootCauseSummary: 'An ignore rule no longer matches any reported error.',
@@ -168,6 +180,16 @@ final class IssueClassifier
     {
         return $identifier === 'ignore.count'
             || ($identifier === null && preg_match('/^Ignored error pattern .+ is expected to occur \d+ times?, but occurred /s', $message) === 1);
+    }
+
+    /**
+     * Only methods: nobody can override a function, and a constructor can have other parameters than its parent.
+     */
+    private function isExtraArgument(?string $identifier, string $message): bool
+    {
+        return $identifier === 'arguments.count'
+            && preg_match('/^(?:Static method|Method) .+(?<!::__construct)\(\) invoked with (\d+) parameters?, (?:\d+-)?(\d+) required\.$/i', $message, $counts) === 1
+            && (int) $counts[1] > (int) $counts[2];
     }
 
     private function isStaleIgnore(string $group, string $name, string $message): bool

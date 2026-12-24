@@ -25,6 +25,8 @@ final readonly class IssueClusterer
         IssueKind::UNDEFINED_MEMBER,
         IssueKind::GENERIC_DRIFT,
         IssueKind::SHAPE_DRIFT,
+        IssueKind::INCOMPATIBLE_OVERRIDE,
+        IssueKind::EXTRA_ARGUMENTS,
         IssueKind::OTHER,
     ];
 

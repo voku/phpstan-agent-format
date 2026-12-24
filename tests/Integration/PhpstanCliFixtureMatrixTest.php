@@ -24,6 +24,7 @@ final class PhpstanCliFixtureMatrixTest
             '        - ' . $root . '/tests/Fixture/GenericParameter.php',
             '        - ' . $root . '/tests/Fixture/MethodOnString.php',
             '        - ' . $root . '/tests/Fixture/NullCoalesceVariable.php',
+            '        - ' . $root . '/tests/Fixture/OverridableMethod.php',
             '    agentFormat:',
             '        outputMode: json',
             '',
@@ -54,7 +55,7 @@ final class PhpstanCliFixtureMatrixTest
              * } $decoded */
             $decoded = json_decode($output, true, 512, JSON_THROW_ON_ERROR);
 
-            TestCase::assertSame(4, $decoded['summary']['totalIssues'], 'Fixture matrix should contribute four distinct issues.');
+            TestCase::assertSame(6, $decoded['summary']['totalIssues'], 'Fixture matrix should contribute six distinct issues.');
 
             $issuesByMessage = [];
             $kindsByMessage = [];
@@ -93,6 +94,9 @@ final class PhpstanCliFixtureMatrixTest
             TestCase::assertTrue(is_array($nullCoalesceIssue), 'Null-coalesce fixture should be present.');
             /** @var array{message: string, symbolContext: array{methodName: ?string, functionName: ?string, expectedType: ?string, inferredType: ?string}, rootCauseSummary: string} $nullCoalesceIssue */
             TestCase::assertSame('redundant-condition', $kindsByMessage[$nullCoalesceIssue['message']], 'A ?? that never triggers is a dead check. Advice to narrow null would send the agent the wrong way.');
+
+            TestCase::assertSame('incompatible-override', $kindsByMessage['Return type (string) of method Voku\PhpstanAgentFormat\Tests\Fixture\OverridingMethod::price() should be compatible with return type (int) of method Voku\PhpstanAgentFormat\Tests\Fixture\OverridableMethod::price()'] ?? null, 'A PHPDoc conflict with the parent method needs a warning about native types.');
+            TestCase::assertSame('extra-arguments', $kindsByMessage['Method Voku\PhpstanAgentFormat\Tests\Fixture\OverridableMethod::price() invoked with 2 parameters, 1 required.'] ?? null, 'Extra arguments need a warning about new parameters.');
         } finally {
             if (is_file($configPath)) {
                 unlink($configPath);

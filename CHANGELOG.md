@@ -7,6 +7,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Added
+
+- Cluster kinds `incompatible-override` and `extra-arguments` with their own repair hints. In some test runs, agents fixed these errors with new native types or parameters, and then classes that override the method would no longer load.
+
 ## [0.7.0] - 2026-12-23
 
 TOON, markdown and compact text now switch to the list by file much earlier, so agents can read a report with about 20 errors at once. With many more errors, the list is still longer than that. JSON and NDJSON keep their format.
