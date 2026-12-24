@@ -50,13 +50,15 @@ final class IssueClassificationTest
         ['arguments.count', 'Method App\Markdown::identifyHr() invoked with 3 parameters, 1 required.', 'extra-arguments', null],
         ['arguments.count', 'Method App\Mock::ignore() invoked with 2 parameters, 0-1 required.', 'extra-arguments', null],
         ['arguments.count', 'Static method App\Mock::reset() invoked with 1 parameter, 0 required.', 'extra-arguments', null],
-        // Missing arguments crash at runtime, and nobody can override a function or a closure.
+        // Missing arguments crash at runtime, nobody can override a function or a closure, and constructors can differ.
         ['arguments.count', 'Method App\Markdown::identifyHr() invoked with 1 parameter, 2 required.', 'same-rule-same-symbol', null],
         ['arguments.count', 'Method App\Mock::ignore() invoked with 1 parameter, 2-3 required.', 'same-rule-same-symbol', null],
         ['arguments.count', 'Method App\Mock::log() invoked with 1 parameter, at least 2 required.', 'same-rule-same-symbol', null],
         ['arguments.count', 'Function f invoked with 3 parameters, 1 required.', 'same-rule-same-symbol', null],
         ['arguments.count', 'Closure invoked with 1 parameter, 0 required.', 'same-rule-same-symbol', null],
         ['arguments.count', 'Class App\User constructor invoked with 2 parameters, 1 required.', 'same-rule-same-symbol', null],
+        ['arguments.count', 'Method App\User::__construct() invoked with 2 parameters, 1 required.', 'same-rule-same-symbol', null],
+        ['arguments.count', 'Method App\User::__Construct() invoked with 1 parameter, 0 required.', 'same-rule-same-symbol', null],
         // A range is not a generic type.
         ['argument.type', 'Parameter #1 $page of function f expects int<1, 5>, int<0, 9> given.', 'value-range-mismatch', 'int<0, 9>'],
         ['argument.type', 'Parameter #1 $page of function f expects int<1, max>, int given.', 'value-range-mismatch', 'int'],
