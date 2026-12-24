@@ -531,6 +531,8 @@ Blocking clusters come first (syntax errors, crashes, unknown classes, configura
 | `undefined-member-from-inferred-type` | Call to an undefined method … |
 | `invalid-offset-access` | Offset … does not exist on … |
 | `redundant-condition` | … will always evaluate to true. |
+| `incompatible-override` | Return type (void) of method … should be compatible with return type (true) of method … |
+| `extra-arguments` | Method … invoked with 3 parameters, 1 required. |
 | `stale-ignore-noise` | No error to ignore is reported on line … |
 | `ignore-count-mismatch` | Ignored error pattern … is expected to occur 1 time, but occurred 2 times. |
 | `same-rule-same-symbol` | Everything else. It has no entry in `repairGuide`: the PHPStan message and the documentation of the rule (`identifierDocs`) are the only reliable guidance. |

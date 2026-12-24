@@ -21,6 +21,8 @@ final class IssueKind
     public const UNDEFINED_MEMBER = 'undefined-member-from-inferred-type';
     public const INVALID_OFFSET = 'invalid-offset-access';
     public const REDUNDANT_CONDITION = 'redundant-condition';
+    public const INCOMPATIBLE_OVERRIDE = 'incompatible-override';
+    public const EXTRA_ARGUMENTS = 'extra-arguments';
     public const STALE_IGNORE = 'stale-ignore-noise';
     public const IGNORE_COUNT = 'ignore-count-mismatch';
 
