@@ -7,6 +7,14 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-24
+
+Two new hints warn agents before they change the signature of a method that other classes override. Only reports with such errors change.
+
+Check this point when you update from 0.7:
+
+- Scripts that use `kind` or `clusterId` get new values for the rules `method.childReturnType`, `method.childParameterType` and, if a method other than a constructor gets too many arguments, `arguments.count`.
+
 ### Added
 
 - Cluster kinds `incompatible-override` and `extra-arguments` with their own repair hints. In some test runs, agents fixed these errors with new native types or parameters, and then classes that override the method would no longer load.
