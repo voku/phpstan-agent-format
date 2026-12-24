@@ -9,7 +9,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
-- Cluster kinds `incompatible-override` and `extra-arguments` with their own repair hints. In test runs, agents fixed these errors with new native types or parameters, and classes of other people that override the method no longer loaded.
+- Cluster kinds `incompatible-override` and `extra-arguments` with their own repair hints. In some test runs, agents fixed these errors with new native types or parameters, and then classes that override the method would no longer load.
 
 ## [0.7.0] - 2026-12-23
 
