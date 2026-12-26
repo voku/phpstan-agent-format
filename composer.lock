@@ -669,16 +669,16 @@
         },
         {
             "name": "voku/simple-php-code-parser",
-            "version": "0.22.20",
+            "version": "0.22.22",
             "source": {
                 "type": "git",
                 "url": "https://github.com/voku/Simple-PHP-Code-Parser.git",
-                "reference": "214f67ff477b007f2b9173e58acf36d7a4f6fb38"
+                "reference": "4b11201bf0303296aed0e00a97faac1cce93add4"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/voku/Simple-PHP-Code-Parser/zipball/214f67ff477b007f2b9173e58acf36d7a4f6fb38",
-                "reference": "214f67ff477b007f2b9173e58acf36d7a4f6fb38",
+                "url": "https://api.github.com/repos/voku/Simple-PHP-Code-Parser/zipball/4b11201bf0303296aed0e00a97faac1cce93add4",
+                "reference": "4b11201bf0303296aed0e00a97faac1cce93add4",
                 "shasum": ""
             },
             "require": {
@@ -720,7 +720,7 @@
             ],
             "support": {
                 "issues": "https://github.com/voku/Simple-PHP-Code-Parser/issues",
-                "source": "https://github.com/voku/Simple-PHP-Code-Parser/tree/0.22.20"
+                "source": "https://github.com/voku/Simple-PHP-Code-Parser/tree/0.22.22"
             },
             "funding": [
                 {
@@ -736,8 +736,8 @@
                     "type": "patreon"
                 }
             ],
-            "time": "2026-12-25T05:48:14+00:00",
-            "published-time": "2026-12-25T05:50:42+00:00"
+            "time": "2026-12-26T08:02:29+00:00",
+            "published-time": "2026-12-26T08:04:02+00:00"
         },
         {
             "name": "webmozart/assert",
